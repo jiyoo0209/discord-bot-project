@@ -331,30 +331,20 @@ class Dashboard(commands.Cog):
     #    except Exception as e:
     #        await interaction.followup.send(f'오류: {e}', ephemeral=True)
   
-    # 이 채널에 대시보드를 상주시킴 (자동 갱신 없음 — ◀▶/🔄 누를 때 최신화, 하단에 기준 시각 표시)
-    #   /대시보드 와 동일한 ◀▶ 페이지 카드로 게시 — 임베드/카드 두 모양이 섞여 혼란스럽지 않게 통일.
-    #   ⚠️ Discord 는 보낸 뒤 일반 메시지 ↔ V2 카드 전환(edit)이 불가 → 이전 설치분은 삭제 후 새로 게시.
-    @app_commands.command(name='대시보드설치', description='(길마/서마) 이 채널에 대시보드 설치')
+    # 이 채널에 이미지 대시보드 3개(남은 횟수 / 누적 레이스 / 누적 경고)를 순서대로 설치 — board/board.py
+    #   이후엔 점수·경고가 바뀔 때 이미지만 자동으로 교체 (메시지 순서 유지). 예전 ◀▶ 카드는 삭제.
+    @app_commands.command(name='대시보드설치', description='(길마/서마) 이 채널에 이미지 대시보드 설치')
     async def install_dashboard(self, interaction: discord.Interaction):
         if not (has_role(interaction, '길마') or has_role(interaction, '서마')):
             await interaction.response.send_message('길마/서마만 사용 가능합니다!', ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
-        # 이전 설치 메시지 정리 (고아 방지 — 구버전 embed 설치분 포함)
-        old_ch = get_setting(interaction.guild.id, '_dash_ch')
-        old_msg = get_setting(interaction.guild.id, '_dash_msg')
-        if old_ch and old_msg:
-            try:
-                ch = (interaction.guild.get_channel(int(old_ch))
-                      or await self.bot.fetch_channel(int(old_ch)))
-                old = await ch.fetch_message(int(old_msg))
-                await old.delete()
-            except Exception:
-                pass
+        from board.board import _cog as board   # 지역 import — board↔dashboard 순환 방지
+        if board is None:
+            await interaction.followup.send('이미지 대시보드 기능이 꺼져 있어요.', ephemeral=True)
+            return
         try:
-            from panel.panel import DashboardCard   # 지역 import — panel↔dashboard 순환 방지
-            records = await asyncio.to_thread(get_dashboard_records)
-            msg = await interaction.channel.send(view=DashboardCard(0, records, live=True))
+            await board.install(interaction)
         except discord.Forbidden:
             await interaction.followup.send(
                 '이 채널에 메시지를 보낼 권한이 없습니다. 봇 권한을 확인하세요.', ephemeral=True)
@@ -362,10 +352,9 @@ class Dashboard(commands.Cog):
         except Exception as e:
             await interaction.followup.send(f'설치 실패: {e}', ephemeral=True)
             return
-        set_setting(interaction.guild.id, '_dash_ch', interaction.channel.id)
-        set_setting(interaction.guild.id, '_dash_msg', msg.id)
         await interaction.followup.send(
-            '페이지 대시보드를 설치했습니다. ◀▶ 로 넘겨 보고, 🔄 로 최신화하세요.', ephemeral=True)
+            '대시보드 이미지 3개를 설치했어요. 점수·경고가 바뀌면 자동으로 이미지가 바뀌어요.\n'
+            '-# 이 채널은 봇만 글을 쓸 수 있게 막아두면 대시보드가 밀려 올라가지 않아요.', ephemeral=True)
 
 async def setup(bot):
     await bot.add_cog(Dashboard(bot))

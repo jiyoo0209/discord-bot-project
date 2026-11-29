@@ -19,6 +19,7 @@ from discord.ext import commands, tasks
 
 from datetime import time as dtime, datetime
 
+from board.board import request_update   # 이미지 대시보드 자동 갱신
 from sheet.sheet import process_weekly_warnings, get_incomplete_members, purge_old_points
 from dashboard.dashboard import WEEKLY_QUEST_LIMIT, write_summary_sheet
 from config.guild_config import get_setting, set_setting
@@ -92,6 +93,7 @@ class Batch(commands.Cog):
         if ok:
             set_setting('_global', '_warn_week', week_id)
             await post_warning_alert(alert_guild(self.bot), reached)   # 경고 3회 도달자 → 관리 채널 카드
+            request_update(1, 3)   # 이미지 대시보드: 새 주 남은 횟수 + 정산된 경고
         print(f'[batch] {msg}')
 
     # 월요일 1회: 3개월 지난 반영 완료 포인트 정리 (경고 정산 뒤에 실행 — 정산은 지난 주 데이터만 씀).

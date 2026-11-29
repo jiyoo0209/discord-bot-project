@@ -17,6 +17,7 @@ from dashboard.dashboard import (
     build_sections, WEEKLY_QUEST_LIMIT, write_summary_sheet, beautify_headers,
     parse_summary_input,
 )
+from board.board import request_update   # 이미지 대시보드 자동 갱신
 from sheet.sheet import (
     get_user_status, add_deny_reason, get_dashboard_records,
     add_user, add_points, list_active_users, change_user_rank, VALID_RANKS,
@@ -213,6 +214,7 @@ class CheckModal(discord.ui.Modal, title='길퀘 점수 체크'):
         if not ok:
             await interaction.followup.send('시트 오류로 처리하지 못했습니다. 잠시 후 다시 시도하세요.', ephemeral=True)
             return
+        request_update(1, 2)
         await interaction.followup.send(_points_result(f'**{pt}점** 체크', known, unknown), ephemeral=True)
 
 
@@ -230,6 +232,7 @@ class OccupyModal(discord.ui.Modal, title='점령 참여 기록 (8점)'):
         if not ok:
             await interaction.followup.send('시트 오류로 처리하지 못했습니다. 잠시 후 다시 시도하세요.', ephemeral=True)
             return
+        request_update(2)
         await interaction.followup.send(_points_result('**점령** 8점', known, unknown), ephemeral=True)
 
 
@@ -609,6 +612,8 @@ class DenyProxyModal(discord.ui.Modal, title='길퀘 불가 사유 대리 등록
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         ok, msg = await asyncio.to_thread(add_deny_reason, self.member_name, str(self.사유))
+        if ok:
+            request_update(1)
         await interaction.followup.send(f'**{self.member_name}** — {msg}', ephemeral=True)
 
 
@@ -705,6 +710,7 @@ class _ManageRow2(discord.ui.ActionRow):
             await interaction.edit_original_response(
                 view=_result('시트 오류로 처리하지 못했습니다.', accent=discord.Colour.red()))
             return
+        request_update(2)
         fails = await sync_rank_roles(interaction.guild, changes)
         text = ('## 명예/우수 계산 결과\n'
                 '**명예**: ' + (', '.join(honor) or '없음') + '\n'
@@ -746,6 +752,7 @@ class _ManageRow2(discord.ui.ActionRow):
         if ok:
             from alerts.alerts import post_warning_alert   # 경고 3회 도달자 → 관리 채널 카드
             await post_warning_alert(interaction.guild, reached)
+            request_update(3)
         await interaction.edit_original_response(
             view=_result(msg[:3900], accent=discord.Colour.green() if ok else discord.Colour.red()))
 

@@ -12,6 +12,7 @@ import asyncio
 import discord
 from discord.ext import commands
 
+from board.board import request_update   # 이미지 대시보드 자동 갱신
 from sheet.sheet import (get_dashboard_records, calc_honor_excellent, set_honor_excellent_cnt,
                          list_active_users, rename_user)
 from roleSetting.roleSetting import has_role, sync_rank_roles, rank_change_text
@@ -164,6 +165,7 @@ class LeaveModal(discord.ui.Modal, title='길드원 탈퇴'):
 
         async def _after():   # 확인/취소/시간초과로 카드가 닫히면 목록 갱신
             await view.wait()
+            request_update(1, 2, 3)
             await _refresh(self.card_message)
         asyncio.create_task(_after())
 
@@ -182,6 +184,7 @@ class RenameModal(discord.ui.Modal, title='닉네임 변경'):
                                           interaction.user.display_name)
         await interaction.followup.send(('✅ ' if ok else '') + msg, ephemeral=True)
         if ok:
+            request_update(1, 2, 3)
             await _refresh(self.card_message)
 
 
@@ -238,6 +241,7 @@ class _PreviewButtons(discord.ui.ActionRow):
         if not ok:
             await interaction.edit_original_response(view=_plain('⚠️ 시트 오류로 처리하지 못했어요. 다시 시도해주세요.'))
             return
+        request_update(2)   # 반영(Y) 처리 → 누적 레이스 초기화
         fails = await sync_rank_roles(interaction.guild, changes)   # 디스코드 역할도 같은 등급으로
         names = lambda xs: [x.rsplit(' (', 1)[0] for x in xs]       # '닉 (30점)' → '닉'
         posted, hall_msg = await post_hall_of_fame(interaction.guild, o.ym[0], o.ym[1], names(honor), names(excel))

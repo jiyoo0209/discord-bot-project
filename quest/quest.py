@@ -8,6 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from board.board import request_update   # 이미지 대시보드 자동 갱신
 from sheet.sheet import (
     add_points, add_deny_reason, get_user_by_discord,
     get_incomplete_members, get_week_daily_points, add_deny_weeks,
@@ -94,6 +95,7 @@ class Quest(commands.Cog):
         if not ok:
             await interaction.followup.send('시트 오류로 처리하지 못했습니다.', ephemeral=True)
             return
+        request_update(1, 2)
         ds = str(pdate)
         head = f'**{점수}점** 체크' + (f' ({ds[4:6]}/{ds[6:8]} 소급)' if 날짜 else '')
         await interaction.followup.send(head + '\n' + _fmt_result(known, unknown),
@@ -154,6 +156,7 @@ class Quest(commands.Cog):
         if not ok:
             await interaction.followup.send(msg, ephemeral=True)
             return
+        request_update(1)
 
         def _md(d):  # 20261102 → 11/02
             s = str(d)
@@ -177,6 +180,8 @@ class Quest(commands.Cog):
                 '등록된 길드원이 아닙니다. 먼저 관리자에게 가입 승인을 요청하세요.', ephemeral=True)
             return
         ok, message = await asyncio.to_thread(add_deny_reason, name, 사유)
+        if ok:
+            request_update(1)
         await interaction.followup.send(message, ephemeral=True)
 
     # 이번주 길퀘 미완료자에게 공개 멘션 리마인드 + 개인 DM (핑 울림 — 의도적 공개)

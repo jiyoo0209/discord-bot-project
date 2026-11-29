@@ -17,6 +17,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from board.board import request_update   # 이미지 대시보드 자동 갱신
 from sheet.sheet import get_dashboard_records, add_points
 from roleSetting.roleSetting import has_role
 from util.dates import this_saturday
@@ -217,6 +218,7 @@ async def _close_vote(interaction, msg_ref, sat, names):
                 await interaction.followup.send('시트 오류로 기록하지 못했어요. 잠시 후 다시 눌러주세요.',
                                                 ephemeral=True)
                 return   # 카드는 그대로 (재시도 가능)
+            request_update(2)
         await message.edit(view=_render(sat, state, closed_by=interaction.user, recorded=known),
                            allowed_mentions=discord.AllowedMentions.none())
     note = f'점령 {len(known)}명을 시트에 기록했어요.'
