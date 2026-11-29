@@ -2,7 +2,6 @@
 * 배치 작업
 *   [매시간]      시트 요약 탭 갱신 (대시보드 카드는 자동 갱신 없음 — 🔄/◀▶ 버튼으로 수동 갱신)
 *   [금요일 자정] 길퀘 미완료자 리마인드 — 개인 DM + 리마인드 채널 멘션 (사유 등록자 제외)
-*   [일요일 자정] 길퀘 미완료자 셋업 채널 리마인드 (기존 유지)
 *   [월요일 자정] 지난 주 경고 정산 — 매일완주(7회) -1 · 점령 -1 차감 후, 길퀘 미달 +1
 *   [월요일 자정] 3개월 지난 반영 완료(reflection_yn=Y) user_point 행 삭제
 *   [월요일 자정] 점령투표 채널에 그 주 토요일 점령 참여 투표 카드 게시 (vote/vote.py)
@@ -24,7 +23,7 @@ from sheet.sheet import process_weekly_warnings, get_incomplete_members, purge_o
 from dashboard.dashboard import WEEKLY_QUEST_LIMIT, write_summary_sheet
 from config.guild_config import get_setting, set_setting
 from alerts.alerts import post_warning_alert, alert_guild
-from util.dates import is_sunday, is_friday, is_monday, week_range, KST
+from util.dates import is_friday, is_monday, week_range, KST
 
 # 리마인드/정산은 시스템 타임존과 무관하게 **KST 00:00** 에 고정 발송 (KST = util.dates 공용 tz)
 
@@ -69,8 +68,6 @@ class Batch(commands.Cog):
     async def midnight(self):
         if is_friday():
             await self._friday_reminder()
-        if is_sunday():
-            await self._sunday_reminder()
         if is_monday():
             await self._weekly_warning()
             await self._purge_points()
@@ -183,39 +180,6 @@ class Batch(commands.Cog):
         except Exception as e:
             print(f'[batch] 금요 리마인드 채널 발송 실패: {e}')
         print(f'[batch] 금요 리마인드 완료 — 대상 {len(members)}명 (DM 성공 {dm_ok} / 실패 {dm_fail})')
-
-    # 일요일 자정 1회: 이번 주(월~일, 마지막 날 시작 시점) 길퀘 미완료자에게 셋업 채널로 자동 리마인드
-    #   주간이 일요일까지라 '오늘(일요일) 안에 마저 하라'는 의미가 됨 (주 1회 가드)
-    async def _sunday_reminder(self):
-        week_id = week_range()[0]
-        if get_setting('_global', '_remind_week') == week_id:
-            return
-        members = await asyncio.to_thread(get_incomplete_members, WEEKLY_QUEST_LIMIT)
-        if members is None:
-            return  # 시트 조회 실패 → 가드 안 세팅, 다음 tick 재시도 (그 주 통째 스킵 방지)
-        set_setting('_global', '_remind_week', week_id)  # 정상 조회됨 → 주1회 확정
-        if not members:
-            return
-        tags = [(f"<@{m['discord_id']}>" if m['discord_id'] else m['name']) for m in members]
-        pings = discord.AllowedMentions(users=True)
-        # 데이터는 시트 1개(=한 길드) → 여러 서버 중복 발송 금지. 설정된 '첫' 채널에만.
-        for guild in self.bot.guilds:
-            ch_id = get_setting(guild.id, '_setup_ch')
-            if not ch_id:
-                continue
-            try:
-                channel = guild.get_channel(int(ch_id)) or await self.bot.fetch_channel(int(ch_id))
-                cur = '⏰ **이번주 남은 길퀘가 있어요!**'
-                for t in tags:                       # 2000자 초과 방지 분할
-                    if len(cur) + 1 + len(t) > 1900:
-                        await channel.send(cur, allowed_mentions=pings)
-                        cur = t
-                    else:
-                        cur += ' ' + t
-                await channel.send(cur, allowed_mentions=pings)
-            except Exception as e:
-                print(f'[batch] 리마인드 실패(guild {guild.id}): {e}')
-            break  # 첫 설정 길드에만 발송
 
 async def setup(bot):
     await bot.add_cog(Batch(bot))
