@@ -78,7 +78,8 @@ class Pet(commands.Cog):
         self.bot = bot
         self.pets, self.row_of, self.book = {}, {}, {}
         self.by_msg = {}            # 메시지 ID → 닉네임
-        self.ids = {}               # 디스코드 ID → 닉네임 (시트 user 탭)
+        self.ids = {}               # 디스코드 ID → 닉네임 (시트 user 탭 + 펫에 연결된 계정)
+        self.sheet_ids = {}         # 디스코드 ID → 닉네임 (시트 user 탭 discord_id 에 적힌 것만)
         self.extra_givers = {}      # 펫이 없는 사람이 준 간식 기록 (메모리)
         self.dirty, self.card_dirty = set(), set()
         self.ready = False
@@ -118,6 +119,7 @@ class Pet(commands.Cog):
             r = r + ['', '', '', '']
             if r[0].strip() and str(r[3]).strip().isdigit():
                 ids[int(str(r[3]).strip())] = r[0].strip()
+        self.sheet_ids = dict(ids)
         for n, p in self.pets.items():
             if str(p['discord_id']).isdigit():
                 ids.setdefault(int(p['discord_id']), n)
@@ -304,8 +306,12 @@ class Pet(commands.Cog):
             return
 
         if action == 'snack':
+            # 부계정으로 간식 횟수를 늘리지 못하게 — 시트 user 탭에 디스코드 ID 가 적힌 계정만
+            me = self.sheet_ids.get(interaction.user.id)
             if not me:
-                await interaction.response.send_message('길드원 목록에 등록된 길드원만 간식을 줄 수 있어요.', ephemeral=True)
+                await interaction.response.send_message(
+                    '길드원 목록(시트)에 디스코드 계정이 등록된 길드원만 간식을 줄 수 있어요.\n'
+                    '-# 등록이 안 되어 있다면 관리자에게 알려주세요.', ephemeral=True)
                 return
             giver = self.pets.get(me) or self.extra_givers.setdefault(me, L.normalize({'user_name': me}))
             ok, msg, gain, events, was_sad = L.snack(p, giver, today)
