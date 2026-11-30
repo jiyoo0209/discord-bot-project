@@ -212,9 +212,14 @@ def render_book(name, book, stamp):
                 d.text((x + (CELL_W - d.textlength(t, font=date_f)) / 2, y + CELL_H - 26), t, font=date_f, fill=(160, 126, 110))
             else:
                 _glass(img, [x, y, x + CELL_W, y + CELL_H], r=20, a=60, line=55, fill=(255, 255, 255))
-                sil = Image.new('RGBA', pic.size, (230, 238, 255, 0))
-                sil.putalpha(pic.getchannel('A').point(lambda v: v * 34 // 255))
-                img.paste(sil, (int(x + (CELL_W - 118) / 2), y + 26), sil)
+                if hidden:   # 히든은 실루엣도 안 보여줌 — 물음표만
+                    d = ImageDraw.Draw(img, 'RGBA')
+                    qf = _font(_FONT_BOLD, 64)
+                    d.text((x + (CELL_W - d.textlength('?', font=qf)) / 2, y + 48), '?', font=qf, fill=(200, 180, 255, 120))
+                else:
+                    sil = Image.new('RGBA', pic.size, (230, 238, 255, 0))
+                    sil.putalpha(pic.getchannel('A').point(lambda v: v * 34 // 255))
+                    img.paste(sil, (int(x + (CELL_W - 118) / 2), y + 26), sil)
                 d = ImageDraw.Draw(img, 'RGBA')
                 _pill(d, x + 8, y + 8, '???' if hidden else L.GRADE_KO[g], tag_f, (255, 255, 255, 46), (185, 198, 220), pad=9, h=24)
                 d.text((x + (CELL_W - d.textlength('???', font=date_f)) / 2, y + CELL_H - 26), '???', font=date_f, fill=(108, 122, 152))
