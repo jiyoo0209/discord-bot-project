@@ -80,16 +80,20 @@ def normalize(rec):
 
 
 def new_egg(name, discord_id, today, prev=None, rnd=random):
-    '''새 알 — 종은 지금 랜덤으로 정해두지만 2단계 전까지는 비밀. 이전 펫의 천장 기록·인벤토리는 이어감'''
+    '''새 알 — 종은 아직 안 정함 (알이 깨지는 2단계 순간에 뽑음 → 시트에도 미리 안 보임). 천장 기록·인벤토리는 이어감'''
     p = normalize({'user_name': name, 'discord_id': discord_id})
-    species = HIDDEN if rnd.random() * 100 < HIDDEN_RATE else rnd.choice(NORMAL_SPECIES)
-    p.update(species=species, stage=1, egg_date=today, last_care=today)
+    p.update(species='', stage=1, egg_date=today, last_care=today)
     if prev:
         for f in ('rice', 'special', 'play', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id'):
             p[f] = prev[f]
     return p
+
+
+def roll_species(rnd=random):
+    '''알이 깨질 때(2단계) 종 결정 — 히든 HIDDEN_RATE%, 나머지는 일반 종이 똑같이'''
+    return HIDDEN if rnd.random() * 100 < HIDDEN_RATE else rnd.choice(NORMAL_SPECIES)
 
 
 def species_ko(p, reveal=None):
@@ -166,6 +170,8 @@ def add_exp(p, amount, today, rnd=random):
     p['exp'] += amount
     while p['stage'] < 4 and p['exp'] >= STAGE_AT[p['stage']]:
         p['stage'] += 1
+        if p['stage'] == 2 and not p['species']:
+            p['species'] = roll_species(rnd)
         events.append(('stage', p['stage']))
         if p['stage'] == 4:
             events.append(('grade', roll_grade(p, today, rnd)))
