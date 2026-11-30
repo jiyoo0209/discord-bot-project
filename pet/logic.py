@@ -12,7 +12,7 @@ SPECIES = {   # 키: 그림 파일 앞부분 (pet/images/{키}_2.png …)
     'pomeranian': '포메라니안',
     'cheesecat': '치즈고양이',
     'britishlh': '브리티시롱헤어',
-    'hiddenfox': '히든펫',          # ✦ 히든 (이름 임시 — HIDDEN 아래에서 바꾸면 됨)
+    'hiddenfox': '별빛여우',        # ★ 히든펫
 }
 GRADES = ['common', 'rare', 'unique', 'legendary', 'prestige', 'mythology']   # 낮음 → 높음
 GRADE_KO = {'common': '일반', 'rare': '레어', 'unique': '유니크',
