@@ -24,6 +24,7 @@ from util.dates import KST
 from dashboard.dashboard import (get_week_range, load_roster, collect_points, this_week_denied,
                                  WEEKLY_QUEST_LIMIT, RANK_EXCLUDE, _int)
 from board.render import render_remaining, render_race, render_warnings
+from util.memory import run_heavy
 
 DEBOUNCE = 10          # 마지막 변경 후 이 초만큼 기다렸다가 한 번에 갱신
 FILES = {1: 'board_1.png', 2: 'board_2.png', 3: 'board_3.png'}
@@ -210,7 +211,7 @@ class Board(commands.Cog):
                 out[3] = render_warnings(data['warns'], stamp, avatars)
             gc.collect()
             return out
-        imgs = await asyncio.to_thread(draw)   # 그리는 동안 봇이 멈추지 않게
+        imgs = await run_heavy(draw)   # 그리는 동안 봇이 멈추지 않게
         return imgs, data['week'][0]
 
     async def update(self, pages, guild=None):

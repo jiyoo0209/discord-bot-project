@@ -23,6 +23,7 @@ from util.dates import KST
 from pet import logic as L
 from pet.store import load_pets, save_pet, load_book, add_book
 from pet.render import render_card, render_book
+from util.memory import run_heavy
 
 FARM_CHANNEL_ID = 1576887599459733604     # 마커농장 채널
 VOICE_TICK = 5                             # 통화 확인 주기 (분)
@@ -165,7 +166,7 @@ class Pet(commands.Cog):
             if not p or not str(p['msg_id']).isdigit():
                 continue
             try:
-                png = await asyncio.to_thread(render_card, dict(p), today)
+                png = await run_heavy(render_card, dict(p), today)
                 await ch.get_partial_message(int(p['msg_id'])).edit(
                     attachments=[discord.File(io.BytesIO(png), filename='pet.png')], view=PetView(p, today))
             except discord.NotFound:
@@ -273,7 +274,7 @@ class Pet(commands.Cog):
         if action == 'book':
             await interaction.response.defer(ephemeral=True, thinking=True)
             stamp = datetime.now(KST).strftime('%Y/%m/%d %H:%M')
-            png = await asyncio.to_thread(render_book, p['user_name'], list(self.book.get(p['user_name'], [])), stamp)
+            png = await run_heavy(render_book, p['user_name'], list(self.book.get(p['user_name'], [])), stamp)
             await interaction.followup.send(file=discord.File(io.BytesIO(png), filename='book.png'), ephemeral=True)
             return
 
@@ -367,7 +368,7 @@ class Pet(commands.Cog):
                 p['discord_id'] = p['discord_id'] or did
                 fresh = False
             try:
-                png = await asyncio.to_thread(render_card, dict(p), today)
+                png = await run_heavy(render_card, dict(p), today)
                 msg = await ch.send(file=discord.File(io.BytesIO(png), filename='pet.png'), view=PetView(p, today))
                 th = await msg.create_thread(name=f'{name}님의 펫 일지', auto_archive_duration=10080)
                 p['msg_id'], p['thread_id'] = str(msg.id), str(th.id)
