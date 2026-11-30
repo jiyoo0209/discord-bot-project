@@ -18,7 +18,8 @@ from util.memory import heavy
 
 _DIR = os.path.join(os.path.dirname(__file__), 'images')
 GRADE_COLOR = {'common': (183, 155, 140), 'rare': (90, 143, 224), 'unique': (154, 111, 224),
-               'legendary': (224, 168, 46), 'prestige': (226, 103, 138), 'mythology': (138, 99, 216)}
+               'legendary': (224, 168, 46), 'prestige': (226, 103, 138), 'mythology': (138, 99, 216),
+               'h1': (150, 140, 235), 'h2': (125, 110, 230), 'h3': (170, 110, 225)}   # ✦ 히든
 W = 1200
 
 
@@ -79,7 +80,8 @@ def render_card(p, today):
     d.text((x, 40), _fit(d, title, tf, 640), font=tf, fill=WHITE)
     if p['stage'] == 4:
         gc = GRADE_COLOR[p['grade']]
-        _pill(d, x, 104, f"{L.GRADE_KO[p['grade']]} 등급", _font(_FONT_BOLD, 22), gc + (255,), WHITE, h=38)
+        tag = f"★ 히든 · {L.GRADE_KO[p['grade']]}" if p['species'] == L.HIDDEN else f"{L.GRADE_KO[p['grade']]} 등급"
+        _pill(d, x, 104, tag, _font(_FONT_BOLD, 22), gc + (255,), WHITE, h=38)
     else:
         d.text((x, 108), f'종류 · {sp}', font=_font(_FONT_MED, 22), fill=(159, 180, 216))
     # 단계 점
@@ -147,7 +149,7 @@ def render_book(name, book, stamp):
         c, first = own.get((sp, gr), (0, dt))
         own[(sp, gr)] = (c + 1, min(first, dt) if first else dt)
     got = len(own)
-    total = len(species) * len(L.GRADES)
+    total = sum(len(L.grades_of(sp)) for sp in species)
     CELL_W, CELL_H, GAP, LEFT = 150, 178, 12, 190
     top = 250
     H = top + 40 + len(species) * (CELL_H + GAP) + 70
@@ -183,10 +185,13 @@ def render_book(name, book, stamp):
     tag_f, date_f, cnt_f = _font(_FONT_BOLD, 14), _font(_FONT_MED, 14), _font(_FONT_BOLD, 14)
     for i, sp in enumerate(species):
         y = top + i * (CELL_H + GAP)
-        n = sum(1 for g in L.GRADES if (sp, g) in own)
-        d.text((56, y + CELL_H / 2 - 26), L.SPECIES[sp], font=_font(_FONT_BOLD, 22), fill=WHITE)
-        d.text((56, y + CELL_H / 2 + 6), f'{n} / {len(L.GRADES)}', font=_font(_FONT_MED, 18), fill=SKY)
-        for j, g in enumerate(L.GRADES):
+        grades = L.grades_of(sp)
+        n = sum(1 for g in grades if (sp, g) in own)
+        hidden = sp == L.HIDDEN
+        label = ('★ ' + L.SPECIES[sp]) if (hidden and n) else ('★ ???' if hidden else L.SPECIES[sp])
+        d.text((56, y + CELL_H / 2 - 26), label, font=_font(_FONT_BOLD, 22), fill=(200, 180, 255) if hidden else WHITE)
+        d.text((56, y + CELL_H / 2 + 6), f'{n} / {len(grades)}' + ('  히든' if hidden else ''), font=_font(_FONT_MED, 18), fill=SKY)
+        for j, g in enumerate(grades):
             x = LEFT + j * (CELL_W + GAP)
             gc = GRADE_COLOR[g]
             o = own.get((sp, g))
@@ -211,7 +216,7 @@ def render_book(name, book, stamp):
                 sil.putalpha(pic.getchannel('A').point(lambda v: v * 34 // 255))
                 img.paste(sil, (int(x + (CELL_W - 118) / 2), y + 26), sil)
                 d = ImageDraw.Draw(img, 'RGBA')
-                _pill(d, x + 8, y + 8, L.GRADE_KO[g], tag_f, (255, 255, 255, 46), (185, 198, 220), pad=9, h=24)
+                _pill(d, x + 8, y + 8, '???' if hidden else L.GRADE_KO[g], tag_f, (255, 255, 255, 46), (185, 198, 220), pad=9, h=24)
                 d.text((x + (CELL_W - d.textlength('???', font=date_f)) / 2, y + CELL_H - 26), '???', font=date_f, fill=(108, 122, 152))
     ff = _font(_FONT_MED, 16)
     d.text((56, H - 44), '×숫자 = 같은 펫을 키운 횟수 · 어두운 칸 = 아직 못 만난 친구', font=ff, fill=(142, 163, 199))

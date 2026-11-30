@@ -247,7 +247,9 @@ class Pet(commands.Cog):
     async def after_events(self, p, events):
         sp = L.species_ko(p, reveal=True)
         for kind, v in events:
-            if kind == 'stage' and v == 2:
+            if kind == 'stage' and v == 2 and p['species'] == L.HIDDEN:
+                await self.log(p, f'✨🐣 알이 깨졌어요… 이건?! **✦ 히든 {sp}**예요!! (2단계 · 빼꼼 아기)')
+            elif kind == 'stage' and v == 2:
                 await self.log(p, f'🐣 알이 깨졌어요! **{sp}**였어요! (2단계 · 빼꼼 아기)')
             elif kind == 'stage' and v == 3:
                 await self.log(p, f'🌱 **3단계 · 아기 {sp}**로 자랐어요!')
@@ -258,7 +260,7 @@ class Pet(commands.Cog):
                     await asyncio.to_thread(add_book, p['user_name'], p['species'], v, today)
                 except Exception as e:
                     print(f'[pet] 도감 저장 실패: {e}')
-                star = '🌟' if L.GRADES.index(v) >= 3 else '🎉'
+                star = '🌟' if L.is_top(v) else '🎉'
                 await self.log(p, f'{star} **{L.GRADE_KO[v]} {sp}**로 다 자랐어요! 도감에 등록됐어요\n'
                                   f'-# 내일부터 새 알을 받을 수 있어요')
 

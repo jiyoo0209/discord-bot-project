@@ -12,6 +12,7 @@ SPECIES = {   # 키: 그림 파일 앞부분 (pet/images/{키}_2.png …)
     'pomeranian': '포메라니안',
     'cheesecat': '치즈고양이',
     'britishlh': '브리티시롱헤어',
+    'hiddenfox': '히든펫',          # ✦ 히든 (이름 임시 — HIDDEN 아래에서 바꾸면 됨)
 }
 GRADES = ['common', 'rare', 'unique', 'legendary', 'prestige', 'mythology']   # 낮음 → 높음
 GRADE_KO = {'common': '일반', 'rare': '레어', 'unique': '유니크',
@@ -20,6 +21,23 @@ PROB_BASE = [45, 28, 15, 7, 4, 1]     # 기본 확률 (%)
 PROB_MAX = [30, 30, 20, 11, 6, 3]     # 정성 점수 100% 일 때
 PITY_COMMON = 3                       # 일반 연속 N번 → 다음은 레어 이상
 PITY_LEGEND = 10                      # N마리 동안 레전더리 이상 없음 → 다음은 레전더리 이상
+
+# ── ✦ 히든펫 ── 알을 받을 때 HIDDEN_RATE% 확률. 4단계는 6등급 대신 모습 3가지 (천장·정성 점수와 무관)
+HIDDEN = 'hiddenfox'
+HIDDEN_RATE = 3                       # %
+HIDDEN_GRADES = ['h1', 'h2', 'h3']    # 그림: hiddenfox_h1.png (리본) · _h2 (한복) · _h3 (사람 모습)
+HIDDEN_PROB = [60, 30, 10]
+GRADE_KO.update({'h1': '리본', 'h2': '꽃한복', 'h3': '소녀'})   # 이름 임시
+NORMAL_SPECIES = [k for k in SPECIES if k != HIDDEN]
+
+
+def grades_of(species):
+    return HIDDEN_GRADES if species == HIDDEN else GRADES
+
+
+def is_top(grade):
+    '''🌟 로 축하할 등급 — 레전더리 이상 또는 히든'''
+    return grade in HIDDEN_GRADES or (grade in GRADES and GRADES.index(grade) >= 3)
 
 # ── 성장 ──
 EXP = {'rice': 10, 'special': 30, 'play': 4, 'wash': 3, 'snack': 3}
@@ -64,7 +82,8 @@ def normalize(rec):
 def new_egg(name, discord_id, today, prev=None, rnd=random):
     '''새 알 — 종은 지금 랜덤으로 정해두지만 2단계 전까지는 비밀. 이전 펫의 천장 기록·인벤토리는 이어감'''
     p = normalize({'user_name': name, 'discord_id': discord_id})
-    p.update(species=rnd.choice(list(SPECIES)), stage=1, egg_date=today, last_care=today)
+    species = HIDDEN if rnd.random() * 100 < HIDDEN_RATE else rnd.choice(NORMAL_SPECIES)
+    p.update(species=species, stage=1, egg_date=today, last_care=today)
     if prev:
         for f in ('rice', 'special', 'play', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
@@ -125,6 +144,11 @@ def grade_probs(p, today):
 
 
 def roll_grade(p, today, rnd=random):
+    if p['species'] == HIDDEN:   # 히든은 모습 3가지 중 하나 (천장 기록은 그대로 둠)
+        grade = rnd.choices(HIDDEN_GRADES, weights=HIDDEN_PROB)[0]
+        p['grade'], p['done_date'] = grade, today
+        p['total_raised'] += 1
+        return grade
     grade = rnd.choices(GRADES, weights=grade_probs(p, today))[0]
     p['grade'] = grade
     p['common_streak'] = p['common_streak'] + 1 if grade == 'common' else 0
