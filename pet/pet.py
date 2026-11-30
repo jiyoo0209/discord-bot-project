@@ -125,12 +125,17 @@ class Pet(commands.Cog):
         return users
 
     def name_of(self, member):
+        '''디스코드 계정 → 길드원 닉네임. 디스코드 ID(시트 user 탭 discord_id)로만 찾음.
+        서버 닉네임 비교는 '아직 어떤 계정과도 연결되지 않은 이름'일 때만 (닉네임을 바꿔 남인 척 못 하게)'''
         n = self.ids.get(member.id)
         if n:
             return n
+        taken = set(self.ids.values())
         for name in (member.display_name, getattr(member, 'nick', None), member.name):
-            if name and name.strip() in self.pets:
-                return name.strip()
+            name = (name or '').strip()
+            p = self.pets.get(name)
+            if p and name not in taken and not str(p['discord_id']).isdigit():
+                return name
         return None
 
     def touch(self, name, card=True):
@@ -269,7 +274,8 @@ class Pet(commands.Cog):
             return
         today = L.today_str()
         me = self.name_of(interaction.user)
-        owner = (str(p['discord_id']) == str(interaction.user.id)) or (me == p['user_name'])
+        # 주인 확인은 디스코드 계정 ID 로만 (닉네임은 누구나 바꿀 수 있어서 쓰지 않음)
+        owner = str(p['discord_id']).isdigit() and str(p['discord_id']) == str(interaction.user.id)
 
         if action == 'book':
             await interaction.response.defer(ephemeral=True, thinking=True)
@@ -280,8 +286,10 @@ class Pet(commands.Cog):
 
         if action in ('rice', 'special', 'play', 'wash'):
             if not owner:
-                await interaction.response.send_message(
-                    f"{p['user_name']}님의 펫이에요. 다른 길드원 펫에게는 🍪 간식을 줄 수 있어요!", ephemeral=True)
+                text = (f"{p['user_name']}님의 펫이에요. 다른 길드원 펫에게는 🍪 간식을 줄 수 있어요!"
+                        if str(p['discord_id']).isdigit() else
+                        '이 펫은 아직 디스코드 계정과 연결되지 않았어요. 관리자에게 알려주세요.')
+                await interaction.response.send_message(text, ephemeral=True)
                 return
             ok, msg, gain, events = L.care(p, action, today)
             if not ok:
