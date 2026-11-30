@@ -1,0 +1,216 @@
+'''
+* 마커 몽글이 — 이미지
+*   render_card(p, today) : 채널에 걸리는 펫 카드 (남색 밤하늘 · 이름표 · 펫 그림 · 단계/경험치/먹이)
+*   render_book(name, book) : 도감 (종 × 등급 표, 못 얻은 칸은 실루엣)
+*   그림: pet/images/*.png (400px). 작게 줄인 그림만 메모리에 잠깐 보관
+'''
+import io
+import os
+from functools import lru_cache
+
+from PIL import Image, ImageDraw
+
+from board.render import (_background, _glass, _glow, _sparkle, _font, _FONT_BOLD, _FONT_MED,
+                          WHITE, SKY, ICE, MUTE, GOLD)
+from halloffame.render import _fit
+from pet import logic as L
+
+_DIR = os.path.join(os.path.dirname(__file__), 'images')
+GRADE_COLOR = {'common': (183, 155, 140), 'rare': (90, 143, 224), 'unique': (154, 111, 224),
+               'legendary': (224, 168, 46), 'prestige': (226, 103, 138), 'mythology': (138, 99, 216)}
+W = 1200
+
+
+@lru_cache(maxsize=48)
+def _img(key, size):
+    path = os.path.join(_DIR, f'{key}.png')
+    if not os.path.exists(path):
+        path = os.path.join(_DIR, 'egg_1.png')
+    with Image.open(path) as im:
+        return im.convert('RGBA').resize((size, size), Image.LANCZOS)
+
+
+def _png(img):
+    buf = io.BytesIO()
+    img.save(buf, 'PNG')
+    img.close()
+    return buf.getvalue()
+
+
+def _pill(d, x, y, text, font, fill, color, pad=16, h=40):
+    w = d.textlength(text, font=font) + pad * 2
+    d.rounded_rectangle([x, y, x + w, y + h], radius=h // 2, fill=fill)
+    d.text((x + pad, y + (h - font.size) / 2 - 2), text, font=font, fill=color)
+    return w
+
+
+# ── 펫 카드 ─────────────────────────────────────────────
+def render_card(p, today):
+    H = 520
+    img = _background(H, 7 + len(p['user_name']))
+    d = ImageDraw.Draw(img, 'RGBA')
+    # 왼쪽: 이름표 + 펫
+    nf = _font(_FONT_BOLD, 30)
+    sf = _font(_FONT_MED, 22)
+    label = _fit(d, p['user_name'], nf, 300)
+    tw = d.textlength(label, font=nf) + d.textlength('의 펫', font=sf) + 44
+    cx = 260
+    _glow(img, cx, 60, 60, (120, 205, 250), 90, 22)
+    d = ImageDraw.Draw(img, 'RGBA')
+    d.rounded_rectangle([cx - tw / 2, 30, cx + tw / 2, 84], radius=27, fill=(255, 255, 255, 245))
+    d.text((cx - tw / 2 + 22, 40), label, font=nf, fill=(43, 53, 87))
+    d.text((cx - tw / 2 + 22 + d.textlength(label, font=nf) + 4, 49), '의 펫', font=sf, fill=(107, 120, 150))
+    glow_c = GRADE_COLOR.get(p['grade'], (120, 205, 250)) if p['stage'] == 4 else (150, 200, 255)
+    _glow(img, cx, 300, 170, glow_c, 70 if p['stage'] < 4 else 120, 40)
+    pet = _img(L.image_key(p), 380)
+    img.paste(pet, (cx - 190, 102), pet)
+    d = ImageDraw.Draw(img, 'RGBA')
+    sad = L.is_sad(p, today)
+
+    # 오른쪽: 상태
+    x = 520
+    tf = _font(_FONT_BOLD, 46)
+    sp = L.species_ko(p)
+    title = L.STAGE_NAME[p['stage']] + ('' if p['stage'] == 1 else f' {sp}')
+    if p['stage'] == 4:
+        title = f"{L.GRADE_KO[p['grade']]} {sp}"
+    d.text((x, 40), _fit(d, title, tf, 640), font=tf, fill=WHITE)
+    if p['stage'] == 4:
+        gc = GRADE_COLOR[p['grade']]
+        _pill(d, x, 104, f"{L.GRADE_KO[p['grade']]} 등급", _font(_FONT_BOLD, 22), gc + (255,), WHITE, h=38)
+    else:
+        d.text((x, 108), f'종류 · {sp}', font=_font(_FONT_MED, 22), fill=(159, 180, 216))
+    # 단계 점
+    y = 168
+    for i in range(4):
+        on = i < p['stage']
+        cx2 = x + 14 + i * 34
+        if on:
+            _glow(img, cx2, y + 12, 9, (124, 205, 247), 140, 6)
+            d = ImageDraw.Draw(img, 'RGBA')
+        d.ellipse([cx2 - 11, y + 1, cx2 + 11, y + 23], fill=(124, 205, 247) if on else (255, 255, 255, 38),
+                  outline=(200, 225, 255, 90), width=2)
+    d.text((x + 150, y), f"{p['stage']} / 4단계", font=_font(_FONT_MED, 20), fill=(159, 180, 216))
+    # 경험치 바
+    y = 214
+    have, need = L.progress(p)
+    bw = 620
+    d.rounded_rectangle([x, y, x + bw, y + 20], radius=10, fill=(255, 255, 255, 30))
+    fw = max(20, bw * min(1, have / need)) if p['stage'] < 4 else bw
+    d.rounded_rectangle([x, y, x + fw, y + 20], radius=10, fill=(63, 184, 243) if p['stage'] < 4 else GRADE_COLOR[p['grade']])
+    ef = _font(_FONT_MED, 20)
+    etext = (f'경험치 {have} / {need}  ·  다음 단계까지 {need - have}' if p['stage'] < 4
+             else '다 자랐어요! 도감에 등록됐어요')
+    d.text((x, y + 30), etext, font=ef, fill=(207, 224, 247))
+    # 먹이 칸
+    y = 300
+    boxes = [('밥', p['rice'], '🍚'), ('특식', p['special'], '🍖'), ('놀아주기', p['play'], '🎾'),
+             ('씻기기', 0 if not L.can_wash(p, today) else 1, '🫧')]
+    bwid, gap = 140, 20
+    lf, nf2 = _font(_FONT_MED, 18), _font(_FONT_BOLD, 34)
+    for i, (lab, n, _e) in enumerate(boxes):
+        bx = x + i * (bwid + gap)
+        _glass(img, [bx, y, bx + bwid, y + 98], r=18, a=200, line=70)
+        d = ImageDraw.Draw(img, 'RGBA')
+        val = (('가능' if n else '완료') if lab == '씻기기' else str(n))
+        f = _font(_FONT_BOLD, 28) if lab == '씻기기' else nf2
+        col = WHITE if n else (120, 140, 175)
+        d.text((bx + (bwid - d.textlength(val, font=f)) / 2, y + 14), val, font=f, fill=col)
+        d.text((bx + (bwid - d.textlength(lab, font=lf)) / 2, y + 62), lab, font=lf, fill=(142, 163, 199))
+    # 기분 · 간식
+    y = 426
+    mf = _font(_FONT_MED, 22)
+    if p['stage'] == 4:
+        mood = '💖 다 자랐어요!' + ('  ·  내일부터 새 알을 받을 수 있어요' if not L.can_new_egg(p, today) else '  ·  새 알을 받을 수 있어요')
+    elif sad:
+        mood = '시무룩해요… 간식을 주면 기운을 차려요'
+    elif p['last_care'] == today:
+        mood = '기분 좋음'
+    else:
+        mood = '심심해요'
+    recv = 0 if p['snack_date'] != today else p['snack_cnt']
+    d.text((x, y), mood.replace('💖 ', ''), font=mf, fill=(255, 190, 200) if sad else (207, 224, 247))
+    if p['stage'] < 4:
+        d.text((x, y + 36), f'오늘 받은 간식 {recv} / {L.SNACK_RECV_MAX}', font=mf, fill=(159, 180, 216))
+    return _png(img)
+
+
+# ── 도감 ────────────────────────────────────────────────
+def render_book(name, book, stamp):
+    '''book: [(species, grade, date)] — 같은 칸 여러 번 = ×N'''
+    species = list(L.SPECIES)
+    own = {}
+    for sp, gr, dt in book:
+        c, first = own.get((sp, gr), (0, dt))
+        own[(sp, gr)] = (c + 1, min(first, dt) if first else dt)
+    got = len(own)
+    total = len(species) * len(L.GRADES)
+    CELL_W, CELL_H, GAP, LEFT = 150, 178, 12, 190
+    top = 250
+    H = top + 40 + len(species) * (CELL_H + GAP) + 70
+    img = _background(H, 41)
+    d = ImageDraw.Draw(img, 'RGBA')
+    # 머리
+    try:
+        em = Image.open(os.path.join(os.path.dirname(__file__), '..', 'board', 'emblem.png')).convert('RGBA')
+        eh = 130
+        em = em.resize((int(em.width * eh / em.height), eh), Image.LANCZOS)
+        _glow(img, 50 + em.width / 2, 40 + eh / 2, eh // 2, (90, 170, 255), 100, 20)
+        img.paste(em, (50, 40), em)
+        hx = 50 + em.width + 30
+    except Exception:
+        hx = 60
+    d = ImageDraw.Draw(img, 'RGBA')
+    d.text((hx, 56), _fit(d, f'{name}님의 마커 몽글이 도감', _font(_FONT_BOLD, 44), 650), font=_font(_FONT_BOLD, 44), fill=WHITE)
+    d.text((hx, 118), f'지금까지 키워낸 몽글이 친구들 · 총 {len(book)}마리 완성', font=_font(_FONT_MED, 21), fill=(159, 180, 216))
+    bf = _font(_FONT_BOLD, 54)
+    t = str(got)
+    d.text((W - 60 - d.textlength(f' / {total}', font=_font(_FONT_MED, 26)) - d.textlength(t, font=bf), 44), t, font=bf, fill=SKY)
+    d.text((W - 60 - d.textlength(f' / {total}', font=_font(_FONT_MED, 26)), 66), f' / {total}', font=_font(_FONT_MED, 26), fill=(159, 180, 216))
+    pt = f'도감 완성률 {got * 100 // total}%'
+    d.text((W - 60 - d.textlength(pt, font=_font(_FONT_MED, 18)), 112), pt, font=_font(_FONT_MED, 18), fill=(159, 180, 216))
+    d.rounded_rectangle([50, 176, W - 50, 190], radius=7, fill=(255, 255, 255, 30))
+    d.rounded_rectangle([50, 176, 50 + max(14, (W - 100) * got / total), 190], radius=7, fill=(63, 184, 243))
+    # 열 제목
+    hf = _font(_FONT_BOLD, 19)
+    for j, g in enumerate(L.GRADES):
+        cx = LEFT + j * (CELL_W + GAP) + CELL_W / 2
+        t = L.GRADE_KO[g]
+        d.text((cx - d.textlength(t, font=hf) / 2, top - 32), t, font=hf, fill=GRADE_COLOR[g])
+    tag_f, date_f, cnt_f = _font(_FONT_BOLD, 14), _font(_FONT_MED, 14), _font(_FONT_BOLD, 14)
+    for i, sp in enumerate(species):
+        y = top + i * (CELL_H + GAP)
+        n = sum(1 for g in L.GRADES if (sp, g) in own)
+        d.text((56, y + CELL_H / 2 - 26), L.SPECIES[sp], font=_font(_FONT_BOLD, 22), fill=WHITE)
+        d.text((56, y + CELL_H / 2 + 6), f'{n} / {len(L.GRADES)}', font=_font(_FONT_MED, 18), fill=SKY)
+        for j, g in enumerate(L.GRADES):
+            x = LEFT + j * (CELL_W + GAP)
+            gc = GRADE_COLOR[g]
+            o = own.get((sp, g))
+            pic = _img(f'{sp}_{g}', 118)
+            if o:
+                _glow(img, x + CELL_W / 2, y + CELL_H / 2, CELL_W // 2, gc, 70, 14)
+                d = ImageDraw.Draw(img, 'RGBA')
+                d.rounded_rectangle([x, y, x + CELL_W, y + CELL_H], radius=20, fill=(255, 250, 246), outline=gc, width=4)
+                img.paste(pic, (int(x + (CELL_W - 118) / 2), y + 26), pic)
+                d = ImageDraw.Draw(img, 'RGBA')
+                _pill(d, x + 8, y + 8, L.GRADE_KO[g], tag_f, gc + (255,), WHITE, pad=9, h=24)
+                if o[0] > 1:
+                    t = f'×{o[0]}'
+                    w = d.textlength(t, font=cnt_f) + 16
+                    d.rounded_rectangle([x + CELL_W - 8 - w, y + 8, x + CELL_W - 8, y + 32], radius=12, fill=(43, 53, 87))
+                    d.text((x + CELL_W - w, y + 11), t, font=cnt_f, fill=WHITE)
+                t = f'{o[1][4:6]}/{o[1][6:8]} 첫 획득' if len(o[1]) == 8 else ''
+                d.text((x + (CELL_W - d.textlength(t, font=date_f)) / 2, y + CELL_H - 26), t, font=date_f, fill=(160, 126, 110))
+            else:
+                _glass(img, [x, y, x + CELL_W, y + CELL_H], r=20, a=60, line=55, fill=(255, 255, 255))
+                sil = Image.new('RGBA', pic.size, (230, 238, 255, 0))
+                sil.putalpha(pic.getchannel('A').point(lambda v: v * 34 // 255))
+                img.paste(sil, (int(x + (CELL_W - 118) / 2), y + 26), sil)
+                d = ImageDraw.Draw(img, 'RGBA')
+                _pill(d, x + 8, y + 8, L.GRADE_KO[g], tag_f, (255, 255, 255, 46), (185, 198, 220), pad=9, h=24)
+                d.text((x + (CELL_W - d.textlength('???', font=date_f)) / 2, y + CELL_H - 26), '???', font=date_f, fill=(108, 122, 152))
+    ff = _font(_FONT_MED, 16)
+    d.text((56, H - 44), '×숫자 = 같은 펫을 키운 횟수 · 어두운 칸 = 아직 못 만난 친구', font=ff, fill=(142, 163, 199))
+    d.text((W - 56 - d.textlength(f'{stamp} 기준', font=ff), H - 44), f'{stamp} 기준', font=ff, fill=(142, 163, 199))
+    return _png(img)

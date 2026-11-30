@@ -9,6 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from board.board import request_update   # 이미지 대시보드 자동 갱신
+from pet.pet import grant as pet_grant   # 마커농장 먹이 (밥·특식)
 from sheet.sheet import (
     add_points, add_deny_reason, get_user_by_discord,
     get_incomplete_members, get_week_daily_points, add_deny_weeks,
@@ -96,6 +97,8 @@ class Quest(commands.Cog):
             await interaction.followup.send('시트 오류로 처리하지 못했습니다.', ephemeral=True)
             return
         request_update(1, 2)
+        if 점수 > 0:
+            pet_grant('rice', known)   # 그날 첫 체크(0점 제외) → 밥 1개
         ds = str(pdate)
         head = f'**{점수}점** 체크' + (f' ({ds[4:6]}/{ds[6:8]} 소급)' if 날짜 else '')
         await interaction.followup.send(head + '\n' + _fmt_result(known, unknown),

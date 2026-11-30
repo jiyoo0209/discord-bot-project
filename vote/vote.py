@@ -18,6 +18,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from board.board import request_update   # 이미지 대시보드 자동 갱신
+from pet.pet import grant as pet_grant   # 마커농장 먹이 (밥·특식)
 from sheet.sheet import get_dashboard_records, add_points
 from roleSetting.roleSetting import has_role
 from util.dates import this_saturday
@@ -219,6 +220,7 @@ async def _close_vote(interaction, msg_ref, sat, names):
                                                 ephemeral=True)
                 return   # 카드는 그대로 (재시도 가능)
             request_update(2)
+            pet_grant('special', known)   # 점령 참여 → 특식 1개
         await message.edit(view=_render(sat, state, closed_by=interaction.user, recorded=known),
                            allowed_mentions=discord.AllowedMentions.none())
     note = f'점령 {len(known)}명을 시트에 기록했어요.'
