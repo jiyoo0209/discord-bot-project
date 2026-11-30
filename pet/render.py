@@ -14,6 +14,7 @@ from board.render import (_background, _glass, _glow, _sparkle, _font, _FONT_BOL
                           WHITE, SKY, ICE, MUTE, GOLD)
 from halloffame.render import _fit
 from pet import logic as L
+from util.memory import heavy
 
 _DIR = os.path.join(os.path.dirname(__file__), 'images')
 GRADE_COLOR = {'common': (183, 155, 140), 'rare': (90, 143, 224), 'unique': (154, 111, 224),
@@ -21,7 +22,7 @@ GRADE_COLOR = {'common': (183, 155, 140), 'rare': (90, 143, 224), 'unique': (154
 W = 1200
 
 
-@lru_cache(maxsize=48)
+@lru_cache(maxsize=36)      # 도감용 작은 그림(118px) 위주 — 카드용 큰 그림은 아래에서 캐시 없이 읽음
 def _img(key, size):
     path = os.path.join(_DIR, f'{key}.png')
     if not os.path.exists(path):
@@ -45,6 +46,7 @@ def _pill(d, x, y, text, font, fill, color, pad=16, h=40):
 
 
 # ── 펫 카드 ─────────────────────────────────────────────
+@heavy
 def render_card(p, today):
     H = 520
     img = _background(H, 7 + len(p['user_name']))
@@ -62,7 +64,7 @@ def render_card(p, today):
     d.text((cx - tw / 2 + 22 + d.textlength(label, font=nf) + 4, 49), '의 펫', font=sf, fill=(107, 120, 150))
     glow_c = GRADE_COLOR.get(p['grade'], (120, 205, 250)) if p['stage'] == 4 else (150, 200, 255)
     _glow(img, cx, 300, 170, glow_c, 70 if p['stage'] < 4 else 120, 40)
-    pet = _img(L.image_key(p), 380)
+    pet = _img.__wrapped__(L.image_key(p), 380)   # 큰 그림은 쓰고 바로 버림 (캐시 X)
     img.paste(pet, (cx - 190, 102), pet)
     d = ImageDraw.Draw(img, 'RGBA')
     sad = L.is_sad(p, today)
@@ -136,6 +138,7 @@ def render_card(p, today):
 
 
 # ── 도감 ────────────────────────────────────────────────
+@heavy
 def render_book(name, book, stamp):
     '''book: [(species, grade, date)] — 같은 칸 여러 번 = ×N'''
     species = list(L.SPECIES)

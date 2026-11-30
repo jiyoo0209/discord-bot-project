@@ -15,6 +15,7 @@ import random
 from PIL import Image, ImageDraw, ImageFilter
 
 from halloffame.render import _font, _FONT_BOLD, _FONT_MED, _avatar, _fit
+from util.memory import heavy
 
 W = 1200
 HEAD = 250
@@ -153,6 +154,7 @@ def _png(img):
 
 
 # ── 1. 이번 주 길퀘 남은 횟수 ─────────────────────────────────
+@heavy
 def render_remaining(two, one, resting, done_n, week, stamp, avatars, limit=2):
     rows = lambda n: (n + 3) // 4
     all_done = not two and not one
@@ -205,6 +207,7 @@ def _crown(d, cx, y, s=0.8):
         d.ellipse([cx + x * s - 4, y + yy * s - 4, cx + x * s + 4, y + yy * s + 4], fill=(255, 240, 190))
 
 
+@heavy
 def render_race(rows, stamp, avatars, lanes=10):
     '''rows: [(닉네임, 점수)] 점수 높은 순'''
     top, rest = rows[:lanes], rows[lanes:]
@@ -275,6 +278,7 @@ def render_race(rows, stamp, avatars, lanes=10):
 
 
 # ── 3. 누적 경고 ──────────────────────────────────────────────
+@heavy
 def render_warnings(rows, stamp, avatars, alert=3):
     '''rows: [(닉네임, 경고 수)] 많은 순'''
     h = HEAD + 30 + (max(1, len(rows)) * 86 if rows else 200) + 30 + 70
