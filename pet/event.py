@@ -3,11 +3,11 @@
 *   종류 (랜덤): ⚡ 선착순 (버튼 먼저 누른 순) · 🥤 야바위 (컵 3개 중 정답, 틀려도 무한 재도전)
 *               ✊ 가위바위보 (몽글이를 이기면 당첨, 비기거나 져도 무한 재도전)
 *   당첨 인원 3~10명 랜덤 · 다 차면 즉시 종료 · 최대 30분
+*   글자 카드만 (이미지 없음)
 *   보상: 몽글이 경험치 +10 (다 자란 펫은 밥 1개) — 펫 일지에 기록
 *   참여: 시트 user 탭에 디스코드 ID 가 등록되어 있고 몽글이를 키우는 길드원만 · 한 이벤트에 1번만 당첨
 * + /깜짝이벤트 [종류] : (길마/서마) 지금 바로 하나 올리기 (테스트용)
 '''
-import io
 import time
 import random
 from datetime import datetime, timedelta
@@ -18,9 +18,8 @@ from discord.ext import commands, tasks
 
 from roleSetting.roleSetting import has_role
 from util.dates import KST
-from util.memory import run_heavy
 from pet import pet as P
-from pet.event_render import render_event, TITLES
+from voice.voice import _walk
 
 EVENT_CHANNEL_ID = 1414434694308696175
 WINDOWS = [(12, 0, 15, 0), (17, 0, 20, 30), (21, 0, 24, 0)]   # 하루 3번 — 시간대마다 1번 (KST)
@@ -29,13 +28,18 @@ NEED_MIN, NEED_MAX = 3, 10
 KINDS = ['rush', 'cup', 'rps']
 RPS = ['가위', '바위', '보']
 RPS_EMOJI = ['✌️', '✊', '✋']
+TITLES = {
+    'rush': ('⚡ 선착순 간식 배달!', '버튼을 가장 먼저 누른 사람에게 간식을 배달해요'),
+    'cup': ('🥤 야바위 — 간식은 어느 컵에?', '컵 3개 중 하나에 간식이! 맞히면 당첨 (틀려도 무한 도전)'),
+    'rps': ('✊ 몽글이와 가위바위보!', '몽글이를 이기면 당첨 (비기거나 져도 무한 도전)'),
+}
 ACCENT = {'rush': 0xFFBE5A, 'cup': 0x7CCDF7, 'rps': 0xF08CB4}
 _cog = None
 
 
 class Ev:
-    def __init__(self, kind, need, end_ts, file_name):
-        self.kind, self.need, self.end_ts, self.file_name = kind, need, end_ts, file_name
+    def __init__(self, kind, need, end_ts, key):
+        self.kind, self.need, self.end_ts, self.key = kind, need, end_ts, key
         self.winners = []        # 닉네임 (순서)
         self.ids = set()         # 당첨된 디스코드 ID
         self.tries = 0
@@ -60,7 +64,6 @@ class EventCard(discord.ui.LayoutView):
         done = ev is not None and ev.closed
         items = []
         if ev is not None:
-            items.append(discord.ui.MediaGallery(discord.MediaGalleryItem(f'attachment://{ev.file_name}')))
             items.append(discord.ui.TextDisplay(status_text(ev)))
             items.append(discord.ui.Separator())
         row = discord.ui.ActionRow()
@@ -77,11 +80,11 @@ class EventCard(discord.ui.LayoutView):
 
 
 def status_text(ev):
-    title = TITLES[ev.kind][0]
+    title, desc = TITLES[ev.kind]
     if ev.closed:
-        head = f'### 🔒 「{title}」 종료 · {ev.reason}'
+        head = f'### 🔒 {title} — 종료 · {ev.reason}'
     else:
-        head = f'### 🎉 깜짝 이벤트! 「{title}」'
+        head = f'## 🎉 몽글이 깜짝 이벤트!\n### {title}\n{desc}'
     seats = '🟡' * len(ev.winners) + '⚪' * (ev.need - len(ev.winners))
     lines = [head, f'{seats}  **{len(ev.winners)} / {ev.need}명**']
     if not ev.closed:
@@ -90,6 +93,7 @@ def status_text(ev):
         lines.append('🏆 당첨: ' + ', '.join(f'**{n}**' for n in ev.winners))
     elif ev.closed:
         lines.append('아무도 당첨되지 않았어요…')
+    lines.append(f'-# 깜짝 이벤트 #{ev.key}')
     return '\n'.join(lines)
 
 
@@ -149,18 +153,17 @@ class MongleEvent(commands.Cog):
     async def _already_posted(self, ch, key):
         '''재시작 직후 같은 이벤트를 두 번 올리지 않게 — 최근 메시지의 첨부 이름으로 확인'''
         try:
-            async for m in ch.history(limit=30):
-                if m.author.id == self.bot.user.id and any(a.filename == f'event_{key}.png' for a in m.attachments):
+            async for m in ch.history(limit=50):
+                if m.author.id == self.bot.user.id and any(f'#{key}' in (getattr(c, 'content', '') or '')
+                                                           for c in _walk(m.components)):
                     return True
         except Exception:
             pass
         return False
 
     async def post(self, ch, kind, need, key):
-        file_name = f'event_{key}.png'
-        png = await run_heavy(render_event, kind, need, abs(hash(key)) % 1000)
-        ev = Ev(kind, need, time.time() + LIMIT_MIN * 60, file_name)
-        msg = await ch.send(view=EventCard(kind, ev), file=discord.File(io.BytesIO(png), filename=file_name))
+        ev = Ev(kind, need, time.time() + LIMIT_MIN * 60, key)
+        msg = await ch.send(view=EventCard(kind, ev))
         self.active[msg.id] = ev
         print(f'[event] {key} {kind} {need}명')
         return msg
