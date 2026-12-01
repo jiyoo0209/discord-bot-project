@@ -59,8 +59,8 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'snack_date', 'snack_cnt', 'given_date', 'given_list', 'last_care',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
-          'buddy', 'buddy_date']
-INT_FIELDS = {'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
+          'buddy', 'buddy_date', 'bonus_upto']
+INT_FIELDS = {'bonus_upto', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
 
@@ -90,7 +90,7 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     if prev:
         for f in ('rice', 'special', 'play', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
-                  'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date'):
+                  'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]
     return p
 
@@ -283,6 +283,21 @@ def late_buddy(name, names, today):
     '''오늘 중간에 알을 받은 사람 — 아무나 1명을 깐부로 (한쪽 방향)'''
     others = sorted(n for n in names if n != name)
     return random.Random(f'kkanbu-{today}-{name}').choice(others) if others else ''
+
+
+# ── 다 키운 축하 선물 (등급별) ──
+GRADE_BONUS = {'common': ('rice', 1), 'rare': ('rice', 1),
+               'unique': ('rice', 2), 'legendary': ('rice', 2),
+               'prestige': ('special', 1), 'mythology': ('special', 1),
+               'h1': ('special', 1), 'h2': ('special', 1), 'h3': ('special', 1)}
+FOOD_KO = {'rice': '🍚 밥', 'special': '🍖 특식'}
+
+
+def give_bonus(p, grade):
+    '''보관 한도와 상관없이 지급 → 안내 문구 반환'''
+    kind, n = GRADE_BONUS.get(grade, ('rice', 1))
+    p[kind] += n
+    return f'{FOOD_KO[kind]} {n}개'
 
 
 def can_new_egg(p, today):
