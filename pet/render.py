@@ -125,7 +125,7 @@ def render_card(p, today):
     y = 426
     mf = _font(_FONT_MED, 22)
     if p['stage'] == 4:
-        mood = '💖 다 자랐어요!' + ('  ·  내일부터 새 알을 받을 수 있어요' if not L.can_new_egg(p, today) else '  ·  새 알을 받을 수 있어요')
+        mood = '💖 다 자랐어요!  ·  새 알을 받을 수 있어요'
     elif sad:
         mood = '시무룩해요… 간식을 주면 기운을 차려요'
     elif p['last_care'] == today:

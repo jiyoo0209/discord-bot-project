@@ -3,7 +3,7 @@
 *   종류 (랜덤): ⚡ 선착순 (버튼 먼저 누른 순) · 🥤 야바위 (컵 3개 중 정답, 틀려도 무한 재도전)
 *               ✊ 가위바위보 (몽글이를 이기면 당첨, 비기거나 져도 무한 재도전)
 *   당첨 인원 3~10명 랜덤 · 다 차면 즉시 종료 · 최대 30분
-*   보상: 몽글이 경험치 +10 (다 자란 펫은 밥 1개) — 펫 일지에 기록
+*   보상: 🍚 밥 1개 — 펫 일지에 기록
 *   참여: 시트 user 탭에 디스코드 ID 가 등록되어 있고 몽글이를 키우는 길드원만 · 한 이벤트에 1번만 당첨
 * + /깜짝이벤트 [종류] : (길마/서마) 지금 바로 하나 올리기 (테스트용)
 '''
@@ -86,7 +86,7 @@ def status_text(ev):
     seats = '🟡' * len(ev.winners) + '⚪' * (ev.need - len(ev.winners))
     lines = [head, f'{seats}  **{len(ev.winners)} / {ev.need}명**']
     if not ev.closed:
-        lines.append(f'⏰ <t:{int(ev.end_ts)}:R> 마감 · 당첨 보상: 몽글이 경험치 +10')
+        lines.append(f'⏰ <t:{int(ev.end_ts)}:R> 마감 · 당첨 보상: 🍚 밥 1개')
     if ev.winners:
         lines.append('🏆 당첨: ' + ', '.join(f'**{n}**' for n in ev.winners))
     elif ev.closed:
@@ -229,7 +229,7 @@ class MongleEvent(commands.Cog):
         await interaction.response.edit_message(view=EventCard(ev.kind, ev))
         got = await pc.reward(name, TITLES[ev.kind][0])
         try:
-            await interaction.followup.send(f'🎉 당첨! **{name}**님의 몽글이 {got} 획득!\n-# 펫 일지에 기록됐어요',
+            await interaction.followup.send(f'🎉 당첨! **{name}**님 🍚 {got} 획득!\n-# 펫 일지에 기록됐어요',
                                             ephemeral=True)
         except Exception:
             pass

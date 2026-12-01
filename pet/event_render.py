@@ -51,7 +51,7 @@ def render_event(kind, need, seed=0):
     d.text((50, 196), sub, font=_font(_FONT_MED, 23), fill=(190, 210, 240))
     rf = _font(_FONT_BOLD, 26)
     d.text((50, 250), '당첨 보상', font=_font(_FONT_MED, 21), fill=(150, 175, 210))
-    d.text((50, 280), '몽글이 경험치 +10', font=rf, fill=acc)
+    d.text((50, 280), '밥 1개', font=rf, fill=acc)
     d.text((50, 324), '30분 안에 마감 · 자리가 다 차면 끝!', font=_font(_FONT_MED, 20), fill=(150, 175, 210))
 
     # 오른쪽 그림

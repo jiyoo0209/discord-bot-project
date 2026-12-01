@@ -286,7 +286,8 @@ def late_buddy(name, names, today):
 
 
 def can_new_egg(p, today):
-    return p['stage'] >= 4 and bool(p['done_date']) and _days(p['done_date'], today) >= 1
+    '''다 자라면(4단계) 바로 새 알을 받을 수 있음'''
+    return p['stage'] >= 4
 
 
 def progress(p):

@@ -2,7 +2,7 @@
 * 마커 몽글이 (마커농장) — 길드원마다 펫 카드 1장 + 버튼 + 펫별 일지 스레드
 *   /알지급 : (길마/서마) 길드원 목록에서 아직 알이 없는 멤버에게 알 카드를 농장 채널에 순서대로 올림
 *   버튼   : [🍚 밥] [🍖 특식] [🎾 놀아주기] [🫧 씻기기] (주인만) · [🍪 간식 주기] (다른 길드원, 하루 3번) · [📖 도감]
-*            다 자라면 [🥚 새 알 받기] (다음 날부터)
+*            다 자라면 바로 [🥚 새 알 받기]
 *   먹이   : 밥 = 그날 첫 길퀘 체크 · 특식 = 점령 참여 · 놀아주기 = 통화 30분마다(하루 6개) · 씻기기 = 하루 1번
 *   기록   : 시트 pet / pet_book 탭 (자동 생성). 로그는 각 펫 메시지의 스레드에만 쌓임
 *   카드 갱신·시트 저장은 몇 초 모아서 한 번에 (램·시트 요청 절약)
@@ -239,21 +239,15 @@ class Pet(commands.Cog):
         await self.bot.wait_until_ready()
 
     # ── 깜짝 이벤트 보상 (pet/event.py 에서 호출) ──
-    async def reward(self, name, title, exp=10):
+    async def reward(self, name, title):
+        '''당첨 보상: 밥 1개 (보관 한도를 넘어도 받음)'''
         p = self.pets.get(name)
         if not p:
             return ''
-        today = L.today_str()
-        if p['stage'] < 4:
-            events = L.add_exp(p, exp, today)
-            got = f'경험치 +{exp}'
-        else:                                # 다 자란 펫은 경험치 대신 밥 1개 (다음 알에서 사용)
-            events = []
-            p['rice'] = min(L.STOCK_MAX['rice'], p['rice'] + 1)
-            got = '밥 1개'
+        p['rice'] += 1
+        got = '밥 1개'
         self.touch(name)
-        await self.log(p, f'🎉 깜짝 이벤트 「{title}」 당첨! {got}')
-        await self.after_events(p, events)
+        await self.log(p, f'🎉 깜짝 이벤트 「{title}」 당첨! 🍚 {got}를 받았어요')
         return got
 
     # ── 길드 활동 → 먹이 ──
@@ -307,7 +301,7 @@ class Pet(commands.Cog):
                     print(f'[pet] 도감 저장 실패: {e}')
                 star = '🌟' if L.is_top(v) else '🎉'
                 await self.log(p, f'{star} **{L.GRADE_KO[v]} {sp}**로 다 자랐어요! 도감에 등록됐어요\n'
-                                  f'-# 내일부터 새 알을 받을 수 있어요')
+                                  f'-# 지금 바로 [🥚 새 알 받기]로 새 알을 받을 수 있어요')
 
     # ── 버튼 ──
     async def on_button(self, interaction: discord.Interaction, action):
@@ -376,7 +370,7 @@ class Pet(commands.Cog):
                 await interaction.response.send_message('주인만 새 알을 받을 수 있어요.', ephemeral=True)
                 return
             if not L.can_new_egg(p, today):
-                await interaction.response.send_message('다 자란 다음 날부터 새 알을 받을 수 있어요.', ephemeral=True)
+                await interaction.response.send_message('다 자란 뒤에 새 알을 받을 수 있어요.', ephemeral=True)
                 return
             new = L.new_egg(p['user_name'], p['discord_id'], today, prev=p)
             self.pets[p['user_name']] = new
