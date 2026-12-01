@@ -10,7 +10,7 @@ SPECIES = {   # 키: 그림 파일 앞부분 (pet/images/{키}_2.png …)
     'maltese': '말티즈',
     'corgi': '웰시코기',
     'pomeranian': '포메라니안',
-    'dachshund': '닥스훈트',
+    'dachshund': '닥스훈트·공주',
     'cheesecat': '치즈고양이',
     'britishlh': '브리티시롱헤어',
     'hiddenfox': '별빛여우',        # ★ 히든펫
