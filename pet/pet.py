@@ -105,28 +105,12 @@ class Pet(commands.Cog):
             self.by_msg = {int(p['msg_id']): n for n, p in self.pets.items() if str(p['msg_id']).isdigit()}
             self.ready = True
             self.last_day = L.today_str()
-            asyncio.create_task(self._back_bonus())
             print(f'[pet] 펫 {len(self.pets)}마리 · 도감 {sum(len(v) for v in self.book.values())}건 불러옴')
         except Exception as e:
             print(f'[pet] 불러오기 실패: {type(e).__name__} {e}')
             return
         self.flush.start()
         self.voice_tick.start()
-
-    async def _back_bonus(self):
-        '''이 기능이 생기기 전에 다 키운 펫 몫 — 도감 기록 중 아직 선물을 안 받은 만큼 한 번만 지급'''
-        await self.bot.wait_until_ready()
-        for name, p in self.pets.items():
-            book = self.book.get(name, [])
-            todo = book[p['bonus_upto']:]
-            if not todo:
-                continue
-            gifts = [L.give_bonus(p, gr) for _sp, gr, _d in todo]
-            p['bonus_upto'] = len(book)
-            self.touch(name)
-            lines = [f'· {L.GRADE_KO.get(gr, gr)} {L.SPECIES.get(sp, sp)} → {g}' for (sp, gr, _d), g in zip(todo, gifts)]
-            await self.log(p, '🎁 다 키운 축하 선물이 새로 생겼어요! 지난번 키운 몽글이 몫을 보내드려요\n' + '\n'.join(lines))
-            print(f'[pet] 지난 축하 선물 지급: {name} {len(todo)}건')
 
     async def _load_ids(self):
         users = (await asyncio.to_thread(get_dashboard_records))[0]
@@ -461,6 +445,37 @@ class Pet(commands.Cog):
         if fails:
             text += '\n⚠️ 실패: ' + ', '.join(fails)
         await interaction.followup.send(text[:1900], ephemeral=True)
+
+
+    # ─────────────────────────────────────────────────────────────
+    # ⚠️ 임시 치트 명령어 — 이전에 다 키운 사람들 축하 선물 지급용. 다 쓰면 이 블록 통째로 삭제
+    @app_commands.command(name='밥지급', description='(임시·길마/서마) 길드원 펫에게 먹이 지급')
+    @app_commands.describe(닉네임='받을 길드원', 종류='줄 먹이', 개수='1~10개')
+    @app_commands.choices(종류=[app_commands.Choice(name='🍚 밥', value='rice'),
+                              app_commands.Choice(name='🍖 특식', value='special'),
+                              app_commands.Choice(name='🎾 놀아주기', value='play')])
+    @app_commands.guild_only()
+    async def cheat_feed(self, interaction: discord.Interaction, 닉네임: str,
+                         종류: app_commands.Choice[str], 개수: app_commands.Range[int, 1, 10] = 1):
+        if not (has_role(interaction, '길마') or has_role(interaction, '서마')):
+            await interaction.response.send_message('길마/서마만 사용 가능합니다!', ephemeral=True)
+            return
+        p = self.pets.get(닉네임.strip())
+        if not p:
+            await interaction.response.send_message(f'{닉네임}님의 펫을 찾을 수 없어요.', ephemeral=True)
+            return
+        p[종류.value] += 개수                     # 보관 한도와 상관없이
+        self.touch(p['user_name'])
+        await interaction.response.send_message(
+            f"{p['user_name']}님 펫에게 {종류.name} {개수}개를 줬어요. (지금 {종류.name} {p[종류.value]}개)", ephemeral=True)
+        await self.log(p, f'🎁 관리자 선물! **{종류.name} {개수}개**를 받았어요')
+
+    @cheat_feed.autocomplete('닉네임')
+    async def _cheat_names(self, interaction: discord.Interaction, current: str):
+        names = sorted(n for n in self.pets if current.strip() in n)
+        return [app_commands.Choice(name=n, value=n) for n in names[:25]]
+    # ⚠️ 임시 치트 명령어 끝
+    # ─────────────────────────────────────────────────────────────
 
 
 async def setup(bot):
