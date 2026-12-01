@@ -196,7 +196,8 @@ def care(p, kind, today, rnd=random):
         if p[kind] <= 0:
             return False, {'rice': '밥이 없어요. 길퀘 체크를 받으면 하루 1개 생겨요!',
                            'special': '특식이 없어요. 점령에 참여하면 생겨요!',
-                           'play': '놀아주기가 없어요. 통화 30분마다 1개 생겨요! (하루 최대 6개)'}[kind], 0, []
+                           'play': f'놀아주기가 없어요. 통화 {PLAY_MIN}분마다 1개 생겨요! '
+                                   f'(깐부와 같이 있으면 {PLAY_MIN // BUDDY_BOOST}분 · 하루 최대 {PLAY_DAY_MAX}개)'}[kind], 0, []
         p[kind] -= 1
         if kind == 'special':
             p['q_special'] += 1
