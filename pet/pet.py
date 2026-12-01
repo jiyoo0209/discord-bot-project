@@ -447,36 +447,5 @@ class Pet(commands.Cog):
         await interaction.followup.send(text[:1900], ephemeral=True)
 
 
-    # ─────────────────────────────────────────────────────────────
-    # ⚠️ 임시 치트 명령어 — 이전에 다 키운 사람들 축하 선물 지급용. 다 쓰면 이 블록 통째로 삭제
-    @app_commands.command(name='밥지급', description='(임시·길마/서마) 길드원 펫에게 먹이 지급')
-    @app_commands.describe(닉네임='받을 길드원', 종류='줄 먹이', 개수='1~10개')
-    @app_commands.choices(종류=[app_commands.Choice(name='🍚 밥', value='rice'),
-                              app_commands.Choice(name='🍖 특식', value='special'),
-                              app_commands.Choice(name='🎾 놀아주기', value='play')])
-    @app_commands.guild_only()
-    async def cheat_feed(self, interaction: discord.Interaction, 닉네임: str,
-                         종류: app_commands.Choice[str], 개수: app_commands.Range[int, 1, 10] = 1):
-        if not (has_role(interaction, '길마') or has_role(interaction, '서마')):
-            await interaction.response.send_message('길마/서마만 사용 가능합니다!', ephemeral=True)
-            return
-        p = self.pets.get(닉네임.strip())
-        if not p:
-            await interaction.response.send_message(f'{닉네임}님의 펫을 찾을 수 없어요.', ephemeral=True)
-            return
-        p[종류.value] += 개수                     # 보관 한도와 상관없이
-        self.touch(p['user_name'])
-        await interaction.response.send_message(
-            f"{p['user_name']}님 펫에게 {종류.name} {개수}개를 줬어요. (지금 {종류.name} {p[종류.value]}개)", ephemeral=True)
-        await self.log(p, f'🎁 관리자 선물! **{종류.name} {개수}개**를 받았어요')
-
-    @cheat_feed.autocomplete('닉네임')
-    async def _cheat_names(self, interaction: discord.Interaction, current: str):
-        names = sorted(n for n in self.pets if current.strip() in n)
-        return [app_commands.Choice(name=n, value=n) for n in names[:25]]
-    # ⚠️ 임시 치트 명령어 끝
-    # ─────────────────────────────────────────────────────────────
-
-
 async def setup(bot):
     await bot.add_cog(Pet(bot))
