@@ -22,6 +22,11 @@ def _sheet(name, header):
     except gspread.WorksheetNotFound:
         ws = sp.add_worksheet(title=name, rows=300, cols=max(len(header), 10))
         ws.append_row(header, value_input_option='RAW')
+    else:   # 항목이 늘었으면 맨 윗줄(헤더)도 맞춰줌 — 새 칸은 오른쪽 끝에 추가
+        if ws.row_values(1) != header:
+            if ws.col_count < len(header):
+                ws.add_cols(len(header) - ws.col_count)
+            ws.update(range_name=f'A1:{_col(len(header))}1', values=[header], value_input_option='RAW')
     _ws[name] = ws
     return ws
 

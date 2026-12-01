@@ -192,10 +192,12 @@ class Pet(commands.Cog):
     @tasks.loop(minutes=VOICE_TICK)
     async def voice_tick(self):
         today = L.today_str()
+        self.ensure_buddies(today)
         for g in self.bot.guilds:
             for vc in g.voice_channels:
                 if g.afk_channel and vc.id == g.afk_channel.id:
                     continue
+                here = {m.id for m in vc.members if not m.bot}
                 for m in vc.members:
                     if m.bot:
                         continue
@@ -203,15 +205,56 @@ class Pet(commands.Cog):
                     p = self.pets.get(name) if name else None
                     if not p:
                         continue
-                    got = L.add_voice_minutes(p, VOICE_TICK, today)
+                    bud = self.pets.get(p['buddy']) if p['buddy_date'] == today else None
+                    with_buddy = bool(bud) and str(bud['discord_id']).isdigit() and int(bud['discord_id']) in here
+                    got = L.add_voice_minutes(p, VOICE_TICK * (L.BUDDY_BOOST if with_buddy else 1), today)
                     if got:
                         self.touch(name)
-                        await self.log(p, f'🎾 통화 {L.PLAY_MIN}분! 놀아주기 {got}개가 생겼어요 '
-                                          f'(오늘 {p["play_given"]} / {L.PLAY_DAY_MAX})')
+                        mins = L.PLAY_MIN // L.BUDDY_BOOST
+                        text = (f'🎾 깐부랑 같이 있어서 {mins}분만에 놀아주기를 얻었어요! ' if with_buddy
+                                else f'🎾 통화 {L.PLAY_MIN}분! 놀아주기를 얻었어요 ')
+                        text += f'(오늘 {p["play_given"]} / {L.PLAY_DAY_MAX})'
+                        if p['play_given'] >= L.PLAY_DAY_MAX:
+                            text += '\n-# 오늘 놀아주기를 다 모았어요!'
+                        await self.log(p, text)
+
+    # ── 오늘의 깐부 (비밀) ──
+    def ensure_buddies(self, today):
+        '''오늘 깐부가 안 정해진 펫이 있으면 정함. 누구인지는 어디에도 표시하지 않음 (시트 pet 탭에만 기록)'''
+        names = [n for n, p in self.pets.items() if str(p['discord_id']).isdigit()]
+        todo = [n for n in names if self.pets[n]['buddy_date'] != today]
+        if not todo or len(names) < 2:
+            return
+        if len(todo) == len(names):          # 하루 첫 배정 — 전체를 2명씩 짝
+            pairs = L.assign_buddies(names, today)
+        else:                                # 중간에 들어온 사람만
+            pairs = {n: L.late_buddy(n, names, today) for n in todo}
+        for n, b in pairs.items():
+            if n in todo:
+                self.pets[n]['buddy'], self.pets[n]['buddy_date'] = b, today
+                self.touch(n, card=False)
 
     @voice_tick.before_loop
     async def _wait2(self):
         await self.bot.wait_until_ready()
+
+    # ── 깜짝 이벤트 보상 (pet/event.py 에서 호출) ──
+    async def reward(self, name, title, exp=10):
+        p = self.pets.get(name)
+        if not p:
+            return ''
+        today = L.today_str()
+        if p['stage'] < 4:
+            events = L.add_exp(p, exp, today)
+            got = f'경험치 +{exp}'
+        else:                                # 다 자란 펫은 경험치 대신 밥 1개 (다음 알에서 사용)
+            events = []
+            p['rice'] = min(L.STOCK_MAX['rice'], p['rice'] + 1)
+            got = '밥 1개'
+        self.touch(name)
+        await self.log(p, f'🎉 깜짝 이벤트 「{title}」 당첨! {got}')
+        await self.after_events(p, events)
+        return got
 
     # ── 길드 활동 → 먹이 ──
     def grant(self, kind, names):

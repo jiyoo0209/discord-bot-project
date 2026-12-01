@@ -45,10 +45,11 @@ EXP = {'rice': 10, 'special': 30, 'play': 4, 'wash': 3, 'snack': 3}
 STAGE_AT = [0, 20, 80, 180]           # 누적 경험치: 2단계 20 · 3단계 80 · 4단계 180
 STAGE_NAME = {1: '수수께끼 알', 2: '빼꼼 아기', 3: '아기', 4: '다 자란'}
 PLAY_MIN = 30                         # 통화 N분 = 놀아주기 1개
-PLAY_DAY_MAX = 6                      # 놀아주기 하루 최대
+PLAY_DAY_MAX = 12                     # 놀아주기 하루 최대 (혼자 6시간 · 깐부와 함께면 3시간)
+BUDDY_BOOST = 2                       # 깐부와 같은 음성채널이면 통화 시간이 N배로 쌓임 (30분 → 15분)
 SNACK_RECV_MAX = 3                    # 하루에 받을 수 있는 간식
 SNACK_GIVE_MAX = 3                    # 하루에 줄 수 있는 간식 (서로 다른 펫에게)
-STOCK_MAX = {'rice': 7, 'special': 4, 'play': 12}   # 모아둘 수 있는 최대 개수
+STOCK_MAX = {'rice': 7, 'special': 4, 'play': 24}   # 모아둘 수 있는 최대 개수
 SAD_DAYS = 3                          # N일 동안 돌봄이 없으면 시무룩 (주인 돌봄 경험치 절반)
 
 FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
@@ -56,7 +57,8 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
           'snack_date', 'snack_cnt', 'given_date', 'given_list', 'last_care',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
-          'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id']
+          'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
+          'buddy', 'buddy_date']
 INT_FIELDS = {'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
@@ -87,7 +89,7 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     if prev:
         for f in ('rice', 'special', 'play', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
-                  'total_raised', 'msg_id', 'thread_id'):
+                  'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date'):
             p[f] = prev[f]
     return p
 
@@ -259,6 +261,26 @@ def add_voice_minutes(p, minutes, today):
     p['play_given'] += can          # 창고가 꽉 차도 오늘 몫은 쓴 걸로 (다음 날 다시)
     p['play'] += max(0, add)
     return max(0, add)
+
+
+def assign_buddies(names, today):
+    '''오늘의 깐부 — 날짜로 섞어 2명씩 짝 (서로가 서로의 깐부). 홀수면 남은 1명은 아무나 1명을 깐부로.
+    날짜가 같으면 몇 번을 계산해도 같은 결과 (봇이 재시작해도 그대로)'''
+    rnd = random.Random(f'kkanbu-{today}')
+    lst = sorted(names)
+    rnd.shuffle(lst)
+    out = {}
+    for i in range(0, len(lst) - 1, 2):
+        out[lst[i]], out[lst[i + 1]] = lst[i + 1], lst[i]
+    if len(lst) % 2 and len(lst) > 1:
+        out[lst[-1]] = rnd.choice(lst[:-1])
+    return out
+
+
+def late_buddy(name, names, today):
+    '''오늘 중간에 알을 받은 사람 — 아무나 1명을 깐부로 (한쪽 방향)'''
+    others = sorted(n for n in names if n != name)
+    return random.Random(f'kkanbu-{today}-{name}').choice(others) if others else ''
 
 
 def can_new_egg(p, today):
