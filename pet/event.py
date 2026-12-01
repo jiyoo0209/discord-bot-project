@@ -1,5 +1,5 @@
 '''
-* 몽글이 깜짝 이벤트 — 지정 채널에 하루 3번(점심·저녁·밤 시간대에 1번씩, 시각은 랜덤) 이벤트 카드가 등장
+* 몽글이 깜짝 이벤트 — 지정 채널에 하루 4번(저녁 17:00~20:30 · 밤 21:00~24:00 에 2번씩, 시각은 랜덤) 이벤트 카드가 등장
 *   종류 (랜덤): ⚡ 선착순 (버튼 먼저 누른 순) · 🥤 야바위 (컵 3개 중 정답, 틀려도 무한 재도전)
 *               ✊ 가위바위보 (몽글이를 이기면 당첨, 비기거나 져도 무한 재도전)
 *   당첨 인원 3~10명 랜덤 · 다 차면 즉시 종료 · 최대 30분
@@ -23,7 +23,8 @@ from pet import pet as P
 from pet.event_render import render_event, TITLES
 
 EVENT_CHANNEL_ID = 1414434694308696175
-WINDOWS = [(12, 0, 15, 0), (17, 0, 20, 30), (21, 0, 24, 0)]   # 하루 3번 — 시간대마다 1번 (KST)
+WINDOWS = [(17, 0, 20, 30), (21, 0, 24, 0)]   # 저녁 · 밤 (KST)
+PER_WINDOW = 2                                # 시간대마다 2번 → 하루 4번
 LIMIT_MIN = 30
 NEED_MIN, NEED_MAX = 3, 10
 KINDS = ['rush', 'cup', 'rps']
@@ -98,11 +99,14 @@ def plan_for(today):
     rnd = random.Random(f'mongle-event-{today}')
     base = datetime.strptime(today, '%Y%m%d').replace(tzinfo=KST)
     out = []
-    for i, (h1, m1, h2, m2) in enumerate(WINDOWS):
-        a = h1 * 60 + m1
-        b = h2 * 60 + m2 - LIMIT_MIN
-        at = base + timedelta(minutes=rnd.randint(a, b))
-        out.append((i, at, rnd.choice(KINDS), rnd.randint(NEED_MIN, NEED_MAX)))
+    for (h1, m1, h2, m2) in WINDOWS:
+        a, b = h1 * 60 + m1, h2 * 60 + m2 - LIMIT_MIN
+        while True:   # 같은 시간대 2번이 겹치지 않게 (앞 이벤트가 끝나고 10분 뒤부터)
+            mins = sorted(rnd.randint(a, b) for _ in range(PER_WINDOW))
+            if all(y - x >= LIMIT_MIN + 10 for x, y in zip(mins, mins[1:])):
+                break
+        for m in mins:
+            out.append((len(out), base + timedelta(minutes=m), rnd.choice(KINDS), rnd.randint(NEED_MIN, NEED_MAX)))
     return out
 
 
