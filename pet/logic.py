@@ -12,7 +12,7 @@ SPECIES = {   # 키: 그림 파일 앞부분 (pet/images/{키}_2.png …)
     'pomeranian': '포메라니안',
     'dachshund': '닥스훈트·태태',
     'poodle': '갈색푸들·모띠',
-    'cheesecat': '치즈고양이',
+    'cheesecat': '치즈냥이·오뎅',
     'britishlh': '브리티시롱헤어',
     'hiddenfox': '별빛여우',        # ★ 히든펫
 }
