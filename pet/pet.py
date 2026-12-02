@@ -583,7 +583,9 @@ class Pet(commands.Cog):
                 return
             await interaction.response.send_message(f'{EMOJI[action]} {DONE_TEXT[action]}! {msg}', ephemeral=True)
             self.touch(p['user_name'])
-            await self.log(p, f"{EMOJI[action]} **{p['user_name']}**님이 {DONE_TEXT[action]} (+{gain})")
+            back = msg.split('(다 자라고', 1)
+            await self.log(p, f"{EMOJI[action]} **{p['user_name']}**님이 {DONE_TEXT[action]} (+{gain})"
+                              + (f"\n-# 🪙 다 자라고{back[1].rstrip(')')}" if len(back) > 1 else ''))
             await self.after_events(p, events)
             return
 

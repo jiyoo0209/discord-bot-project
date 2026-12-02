@@ -314,7 +314,14 @@ def care(p, kind, today, rnd=random):
         gain = max(1, gain // 2)
     p['last_care'] = today
     events = add_exp(p, gain, today, rnd)
-    return True, ('시무룩해서 절반만 받았어요… ' if sad else '') + f'+{gain}', gain, events
+    note = ''
+    over = p['exp'] - STAGE_AT[-1]
+    if kind in ('rice', 'special') and p['stage'] >= 4 and over > 0:   # 다 자라고 남은 경험치 → 포인트로 돌려줌
+        back = min(over, gain)
+        p['exp'] -= back
+        p['point'] += back
+        note = f' (다 자라고 남은 경험치 {back} → 🪙 {back}P 돌려받았어요)'
+    return True, ('시무룩해서 절반만 받았어요… ' if sad else '') + f'+{gain}' + note, gain, events
 
 
 def snack(p, giver, today, rnd=random):
