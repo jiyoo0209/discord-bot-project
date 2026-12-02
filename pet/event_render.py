@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 
 from board.render import _background, _glow, _sparkle, _glass, _font, _FONT_BOLD, _FONT_MED, WHITE, SKY
 from util.memory import heavy
+from pet import logic as L
 
 _DIR = os.path.join(os.path.dirname(__file__), 'images')
 W, H = 1200, 440
@@ -51,7 +52,7 @@ def render_event(kind, need, seed=0):
     d.text((50, 196), sub, font=_font(_FONT_MED, 23), fill=(190, 210, 240))
     rf = _font(_FONT_BOLD, 26)
     d.text((50, 250), '당첨 보상', font=_font(_FONT_MED, 21), fill=(150, 175, 210))
-    d.text((50, 280), '밥 1개', font=rf, fill=acc)
+    d.text((50, 280), f"몽글 포인트 {L.POINT['event']}P", font=rf, fill=acc)
     d.text((50, 324), '30분 안에 마감 · 자리가 다 차면 끝!', font=_font(_FONT_MED, 20), fill=(150, 175, 210))
 
     # 오른쪽 그림

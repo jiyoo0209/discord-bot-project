@@ -10,9 +10,9 @@ SPECIES = {   # 키: 그림 파일 앞부분 (pet/images/{키}_2.png …)
     'maltese': '말티즈',
     'corgi': '웰시코기',
     'pomeranian': '포메라니안',
-    'dachshund': '닥스훈트·태태',
-    'poodle': '갈색푸들·모띠',
-    'cheesecat': '치즈냥이·오뎅',
+    'dachshund': '닥스훈트',
+    'poodle': '갈색푸들',
+    'cheesecat': '치즈냥이',
     'britishlh': '브리티시롱헤어',
     'hiddenfox': '별빛여우',        # ★ 히든펫
 }
@@ -42,16 +42,28 @@ def is_top(grade):
     return grade in HIDDEN_GRADES or (grade in GRADES and GRADES.index(grade) >= 3)
 
 # ── 성장 ──
-EXP = {'rice': 10, 'special': 30, 'play': 4, 'wash': 3, 'snack': 3}
+EXP = {'rice': 10, 'special': 30, 'wash': 3, 'snack': 3}
 STAGE_AT = [0, 20, 80, 180]           # 누적 경험치: 2단계 20 · 3단계 80 · 4단계 180
 STAGE_NAME = {1: '수수께끼 알', 2: '빼꼼 아기', 3: '아기', 4: '다 자란'}
-PLAY_MIN = 30                         # 통화 N분 = 놀아주기 1개
-PLAY_DAY_MAX = 12                     # 놀아주기 하루 최대 (혼자 6시간 · 깐부와 함께면 3시간)
+PLAY_MIN = 30                         # 통화 N분 = POINT['voice'] 포인트
+PLAY_DAY_MAX = 12                     # 통화 포인트 하루 최대 횟수 (혼자 6시간 · 깐부와 함께면 3시간)
 BUDDY_BOOST = 2                       # 깐부와 같은 음성채널이면 통화 시간이 N배로 쌓임 (30분 → 15분)
 SNACK_RECV_MAX = 3                    # 하루에 받을 수 있는 간식
 SNACK_GIVE_MAX = 3                    # 하루에 줄 수 있는 간식 (서로 다른 펫에게)
-STOCK_MAX = {'rice': 7, 'special': 4, 'play': 24}   # 모아둘 수 있는 최대 개수
+STOCK_MAX = {'rice': 7, 'special': 4}   # 모아둘 수 있는 최대 개수 (상점에서 이만큼까지 살 수 있음)
 SAD_DAYS = 3                          # N일 동안 돌봄이 없으면 시무룩 (주인 돌봄 경험치 절반)
+
+FOOD_KO = {'rice': '🍚 밥', 'special': '🍖 특식'}
+
+# ── 🪙 몽글 포인트 · 상점 ── 1P = 경험치 1 (밥 10P = +10, 특식 30P = +30)
+POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
+         'capture': 30,               # 점령 참여
+         'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
+         'event': 10}                 # 깜짝 이벤트 당첨
+PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120}
+NAME_MAX = 6                          # 펫 이름 최대 글자 수
+# 카드 배경 — pet/backgrounds/{키}.png (1200×520 권장). 여기 적힌 것만 상점에 나옴
+BACKGROUNDS = {}                      # 예: {'sakura': '벚꽃길', 'beach': '여름 바다'}
 
 FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'rice', 'special', 'play',
@@ -59,8 +71,8 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'snack_date', 'snack_cnt', 'given_date', 'given_list', 'last_care',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
-          'buddy', 'buddy_date', 'bonus_upto']
-INT_FIELDS = {'bonus_upto', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
+          'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own']
+INT_FIELDS = {'bonus_upto', 'point', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
 
@@ -87,8 +99,8 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     '''새 알 — 종은 아직 안 정함 (알이 깨지는 2단계 순간에 뽑음 → 시트에도 미리 안 보임). 천장 기록·인벤토리는 이어감'''
     p = normalize({'user_name': name, 'discord_id': discord_id})
     p.update(species='', stage=1, egg_date=today, last_care=today)
-    if prev:
-        for f in ('rice', 'special', 'play', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+    if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·천장 기록은 이어감
+        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]
@@ -104,6 +116,49 @@ def species_ko(p, reveal=None):
     if reveal is None:
         reveal = p['stage'] >= 2
     return SPECIES.get(p['species'], '???') if reveal else '???'
+
+
+def pet_title(p, reveal=None):
+    '''카드·일지용 이름 — 이름 변경권을 쓴 펫만 「종·이름」'''
+    sp = species_ko(p, reveal)
+    return f"{sp}·{p['pet_name']}" if p['pet_name'] and sp != '???' else sp
+
+
+def migrate(p):
+    '''예전 놀아주기 재고 → 포인트로 바꿈 (1개 = POINT['voice']P). 바뀌었으면 True'''
+    if p['play'] > 0:
+        p['point'] += p['play'] * POINT['voice']
+        p['play'] = 0
+        return True
+    return False
+
+
+def owned_bg(p):
+    return [x for x in str(p['bg_own']).split(',') if x]
+
+
+def check_name(text):
+    '''이름 검사 → (정리된 이름, 오류 문구)'''
+    t = ' '.join(str(text).split())
+    if not t:
+        return '', '이름을 적어주세요.'
+    if len(t) > NAME_MAX:
+        return '', f'이름은 {NAME_MAX}글자까지예요.'
+    if any(c in t for c in '·@#`*_~|<>'):
+        return '', '이름에 쓸 수 없는 글자가 있어요.'
+    return t, ''
+
+
+def buy(p, item, today=None):
+    '''상점 구매 (밥·특식) → (성공, 문구)'''
+    cost = PRICE[item]
+    if p[item] >= STOCK_MAX[item]:
+        return False, f"{FOOD_KO[item]}은 {STOCK_MAX[item]}개까지 모아둘 수 있어요. 먼저 먹여주세요!"
+    if p['point'] < cost:
+        return False, f"포인트가 부족해요. (필요 {cost}P · 보유 {p['point']}P)"
+    p['point'] -= cost
+    p[item] += 1
+    return True, f"{FOOD_KO[item]} 1개를 샀어요! (-{cost}P · 남은 포인트 {p['point']}P)"
 
 
 def image_key(p):
@@ -194,10 +249,8 @@ def care(p, kind, today, rnd=random):
         p['q_wash'] += 1
     else:
         if p[kind] <= 0:
-            return False, {'rice': '밥이 없어요. 길퀘 체크를 받으면 하루 1개 생겨요!',
-                           'special': '특식이 없어요. 점령에 참여하면 생겨요!',
-                           'play': f'놀아주기가 없어요. 통화 {PLAY_MIN}분마다 1개 생겨요! '
-                                   f'(깐부와 같이 있으면 {PLAY_MIN // BUDDY_BOOST}분 · 하루 최대 {PLAY_DAY_MAX}개)'}[kind], 0, []
+            return False, (f"{FOOD_KO[kind]}이 없어요. 🛒 상점에서 {PRICE[kind]}P로 살 수 있어요! "
+                           f"(보유 {p['point']}P)"), 0, []
         p[kind] -= 1
         if kind == 'special':
             p['q_special'] += 1
@@ -236,33 +289,32 @@ def snack(p, giver, today, rnd=random):
     return True, f"+{EXP['snack']}", EXP['snack'], events, was_sad
 
 
-# ── 먹이 지급 (길드 활동) ──
-def grant_rice(p, today):
-    '''그날 첫 /체크 → 밥 1개 (하루 1번만)'''
+# ── 포인트 지급 (길드 활동) ──
+def grant_check(p, today):
+    '''그날 첫 /체크 → POINT['check'] (하루 1번만). 받은 포인트 반환 (0 = 오늘 이미 받음)'''
     if p['rice_date'] == today:
-        return False
+        return 0
     p['rice_date'] = today
-    p['rice'] = min(STOCK_MAX['rice'], p['rice'] + 1)
-    return True
+    p['point'] += POINT['check']
+    return POINT['check']
 
 
-def grant_special(p):
-    p['special'] = min(STOCK_MAX['special'], p['special'] + 1)
-    return True
+def grant_capture(p):
+    p['point'] += POINT['capture']
+    return POINT['capture']
 
 
 def add_voice_minutes(p, minutes, today):
-    '''통화 시간 누적 → 30분마다 놀아주기 1개 (하루 6개까지). 새로 생긴 개수 반환'''
+    '''통화 시간 누적 → PLAY_MIN 분마다 POINT['voice'] (하루 PLAY_DAY_MAX 번까지). 새로 생긴 횟수 반환'''
     if p['play_date'] != today:
         p['play_date'], p['play_min'], p['play_given'] = today, 0, 0
     p['play_min'] += minutes
     can = min(PLAY_DAY_MAX, p['play_min'] // PLAY_MIN) - p['play_given']
     if can <= 0:
         return 0
-    add = min(can, STOCK_MAX['play'] - p['play'])
-    p['play_given'] += can          # 창고가 꽉 차도 오늘 몫은 쓴 걸로 (다음 날 다시)
-    p['play'] += max(0, add)
-    return max(0, add)
+    p['play_given'] += can
+    p['point'] += can * POINT['voice']
+    return can
 
 
 def assign_buddies(names, today):
@@ -286,18 +338,15 @@ def late_buddy(name, names, today):
 
 
 # ── 다 키운 축하 선물 (등급별) ──
-GRADE_BONUS = {'common': ('rice', 1), 'rare': ('rice', 1),
-               'unique': ('rice', 2), 'legendary': ('rice', 2),
-               'prestige': ('special', 1), 'mythology': ('special', 1),
-               'h1': ('special', 1), 'h2': ('special', 1), 'h3': ('special', 1)}
-FOOD_KO = {'rice': '🍚 밥', 'special': '🍖 특식'}
+GRADE_BONUS = {'common': 10, 'rare': 10, 'unique': 20, 'legendary': 20,
+               'prestige': 30, 'mythology': 30, 'h1': 30, 'h2': 30, 'h3': 30}
 
 
 def give_bonus(p, grade):
-    '''보관 한도와 상관없이 지급 → 안내 문구 반환'''
-    kind, n = GRADE_BONUS.get(grade, ('rice', 1))
-    p[kind] += n
-    return f'{FOOD_KO[kind]} {n}개'
+    '''포인트 지급 → 안내 문구 반환'''
+    n = GRADE_BONUS.get(grade, 10)
+    p['point'] += n
+    return f'🪙 {n}P'
 
 
 def can_new_egg(p, today):

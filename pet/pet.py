@@ -1,9 +1,10 @@
 '''
 * 마커 몽글이 (마커농장) — 길드원마다 펫 카드 1장 + 버튼 + 펫별 일지 스레드
 *   /알지급 : (길마/서마) 길드원 목록에서 아직 알이 없는 멤버에게 알 카드를 농장 채널에 순서대로 올림
-*   버튼   : [🍚 밥] [🍖 특식] [🎾 놀아주기] [🫧 씻기기] (주인만) · [🍪 간식 주기] (다른 길드원, 하루 3번) · [📖 도감]
+*   버튼   : [🍚 밥] [🍖 특식] [🫧 씻기기] (주인만) · [🍪 간식 주기] (다른 길드원, 하루 3번) · [📖 도감]
 *            다 자라면 바로 [🥚 새 알 받기]
-*   먹이   : 밥 = 그날 첫 길퀘 체크 · 특식 = 점령 참여 · 놀아주기 = 통화 30분마다(하루 6개) · 씻기기 = 하루 1번
+*   포인트 : 길퀘 첫 체크 10P · 점령 30P · 통화 30분 4P(하루 12번) · 깜짝 이벤트 10P · 축하 선물
+*            → 🛒 상점(pet/shop.py)에서 밥·특식·이름 변경권·카드 배경을 삼
 *   기록   : 시트 pet / pet_book 탭 (자동 생성). 로그는 각 펫 메시지의 스레드에만 쌓임
 *   카드 갱신·시트 저장은 몇 초 모아서 한 번에 (램·시트 요청 절약)
 * date   2026.11.30
@@ -21,6 +22,7 @@ from roleSetting.roleSetting import has_role
 from sheet.sheet import get_dashboard_records
 from util.dates import KST
 from pet import logic as L
+from pet import store
 from pet.store import load_pets, save_pet, load_book, add_book
 from pet.render import render_card, render_book
 from util.memory import run_heavy
@@ -29,8 +31,8 @@ FARM_CHANNEL_ID = 1576887599459733604     # 마커농장 채널
 VOICE_TICK = 5                             # 통화 확인 주기 (분)
 _cog = None
 
-EMOJI = {'rice': '🍚', 'special': '🍖', 'play': '🎾', 'wash': '🫧', 'snack': '🍪'}
-DONE_TEXT = {'rice': '밥을 줬어요', 'special': '특식을 줬어요', 'play': '놀아줬어요', 'wash': '씻겨줬어요'}
+EMOJI = {'rice': '🍚', 'special': '🍖', 'wash': '🫧', 'snack': '🍪'}
+DONE_TEXT = {'rice': '밥을 줬어요', 'special': '특식을 줬어요', 'wash': '씻겨줬어요'}
 
 
 def grant(kind, names):
@@ -65,12 +67,18 @@ class PetView(discord.ui.View):
         wash_ok = True if p is None else L.can_wash(p, today)
         self.add_item(PetButton('rice', f'밥 {n("rice")}' if p else '밥', '🍚', disabled=not n('rice'), row=0))
         self.add_item(PetButton('special', f'특식 {n("special")}' if p else '특식', '🍖', disabled=not n('special'), row=0))
-        self.add_item(PetButton('play', f'놀아주기 {n("play")}' if p else '놀아주기', '🎾', disabled=not n('play'), row=0))
         self.add_item(PetButton('wash', '씻기기', '🫧', disabled=not wash_ok, row=0))
         self.add_item(PetButton('snack', '간식 주기', '🍪', row=1))
         self.add_item(PetButton('book', '도감', '📖', discord.ButtonStyle.primary, row=1))
         if p is None:
             self.add_item(PetButton('newegg', '새 알 받기', '🥚', discord.ButtonStyle.success, row=1))
+
+
+class LegacyView(discord.ui.View):
+    '''예전 카드에 남아 있는 [🎾 놀아주기] 버튼 응답용 (카드가 새로 그려지면 사라짐)'''
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(PetButton('play', '놀아주기', '🎾'))
 
 
 class Pet(commands.Cog):
@@ -89,6 +97,7 @@ class Pet(commands.Cog):
         global _cog
         _cog = self
         self.bot.add_view(PetView())
+        self.bot.add_view(LegacyView())
         asyncio.create_task(self._load())
 
     async def cog_unload(self):
@@ -103,6 +112,10 @@ class Pet(commands.Cog):
             self.book = await asyncio.to_thread(load_book)
             await self._load_ids()
             self.by_msg = {int(p['msg_id']): n for n, p in self.pets.items() if str(p['msg_id']).isdigit()}
+            moved = [n for n, p in self.pets.items() if L.migrate(p)]   # 예전 놀아주기 재고 → 포인트
+            self.dirty |= set(moved)
+            if moved or 'pet' in store.upgraded:                        # 카드 모양이 바뀌었으면 한 번 전체 갱신
+                self.card_dirty |= set(self.pets)
             self.ready = True
             self.last_day = L.today_str()
             print(f'[pet] 펫 {len(self.pets)}마리 · 도감 {sum(len(v) for v in self.book.values())}건 불러옴')
@@ -188,7 +201,15 @@ class Pet(commands.Cog):
     async def _wait1(self):
         await self.bot.wait_until_ready()
 
-    # ── 통화 → 놀아주기 ──
+    def my_pet(self, user):
+        '''디스코드 계정 ID 로 내 펫 찾기 (주인 확인용)'''
+        uid = str(user.id)
+        for p in self.pets.values():
+            if str(p['discord_id']) == uid:
+                return p
+        return None
+
+    # ── 통화 → 포인트 ──
     @tasks.loop(minutes=VOICE_TICK)
     async def voice_tick(self):
         today = L.today_str()
@@ -211,11 +232,12 @@ class Pet(commands.Cog):
                     if got:
                         self.touch(name)
                         mins = L.PLAY_MIN // L.BUDDY_BOOST
-                        text = (f'🎾 깐부랑 같이 있어서 {mins}분만에 놀아주기를 얻었어요! ' if with_buddy
-                                else f'🎾 통화 {L.PLAY_MIN}분! 놀아주기를 얻었어요 ')
-                        text += f'(오늘 {p["play_given"]} / {L.PLAY_DAY_MAX})'
+                        pt = got * L.POINT['voice']
+                        text = (f'🎧 깐부랑 같이 있어서 {mins}분만에 🪙 {pt}P를 얻었어요! ' if with_buddy
+                                else f'🎧 통화 {L.PLAY_MIN}분! 🪙 {pt}P를 얻었어요 ')
+                        text += f'(오늘 {p["play_given"]} / {L.PLAY_DAY_MAX} · 보유 {p["point"]}P)'
                         if p['play_given'] >= L.PLAY_DAY_MAX:
-                            text += '\n-# 오늘 놀아주기를 다 모았어요!'
+                            text += '\n-# 오늘 통화 포인트를 다 모았어요!'
                         await self.log(p, text)
 
     # ── 오늘의 깐부 (비밀) ──
@@ -240,17 +262,17 @@ class Pet(commands.Cog):
 
     # ── 깜짝 이벤트 보상 (pet/event.py 에서 호출) ──
     async def reward(self, name, title):
-        '''당첨 보상: 밥 1개 (보관 한도를 넘어도 받음)'''
+        '''당첨 보상: POINT['event'] 포인트'''
         p = self.pets.get(name)
         if not p:
             return ''
-        p['rice'] += 1
-        got = '밥 1개'
+        p['point'] += L.POINT['event']
+        got = f"{L.POINT['event']}P"
         self.touch(name)
-        await self.log(p, f'🎉 깜짝 이벤트 「{title}」 당첨! 🍚 {got}를 받았어요')
+        await self.log(p, f"🎉 깜짝 이벤트 「{title}」 당첨! 🪙 {got}를 받았어요 (보유 {p['point']}P)")
         return got
 
-    # ── 길드 활동 → 먹이 ──
+    # ── 길드 활동 → 포인트 (호출하는 쪽은 예전 이름 그대로 'rice' = 길퀘 체크, 'special' = 점령) ──
     def grant(self, kind, names):
         if not self.ready:
             return
@@ -261,12 +283,15 @@ class Pet(commands.Cog):
                 p = self.pets.get(str(n).strip())
                 if not p:
                     continue
-                if kind == 'rice' and L.grant_rice(p, today):
+                if kind == 'rice':
+                    got, what = L.grant_check(p, today), '길퀘 체크'
+                elif kind == 'special':
+                    got, what = L.grant_capture(p), '점령 참여'
+                else:
+                    continue
+                if got:
                     self.touch(p['user_name'])
-                    await self.log(p, '🍚 길퀘 체크! 밥 1개가 생겼어요')
-                elif kind == 'special' and L.grant_special(p):
-                    self.touch(p['user_name'])
-                    await self.log(p, '🍖 점령 참여! 특식 1개가 생겼어요')
+                    await self.log(p, f"🪙 {what}! {got}P를 받았어요 (보유 {p['point']}P)")
         asyncio.create_task(run())
 
     # ── 스레드 일지 ──
@@ -284,7 +309,7 @@ class Pet(commands.Cog):
             print(f'[pet] 일지 기록 실패({p["user_name"]}): {type(e).__name__} {e}')
 
     async def after_events(self, p, events):
-        sp = L.species_ko(p, reveal=True)
+        sp = L.pet_title(p, reveal=True)
         for kind, v in events:
             if kind == 'stage' and v == 2 and p['species'] == L.HIDDEN:
                 await self.log(p, f'✨🐣 알이 깨졌어요… 이건?! **✦ 히든 {sp}**예요!! (2단계 · 빼꼼 아기)')
@@ -296,7 +321,7 @@ class Pet(commands.Cog):
                 today = L.today_str()
                 self.book.setdefault(p['user_name'], []).append((p['species'], v, today))
                 try:
-                    await asyncio.to_thread(add_book, p['user_name'], p['species'], v, today)
+                    await asyncio.to_thread(add_book, p['user_name'], p['species'], v, today, p['pet_name'])
                 except Exception as e:
                     print(f'[pet] 도감 저장 실패: {e}')
                 star = '🌟' if L.is_top(v) else '🎉'
@@ -329,7 +354,12 @@ class Pet(commands.Cog):
             await interaction.followup.send(file=discord.File(io.BytesIO(png), filename='book.png'), ephemeral=True)
             return
 
-        if action in ('rice', 'special', 'play', 'wash'):
+        if action == 'play':   # 예전 카드의 놀아주기 버튼 (카드가 갱신되기 전)
+            await interaction.response.send_message('🎾 놀아주기는 이제 포인트로 바뀌었어요! 통화 30분마다 🪙 4P가 쌓여요.', ephemeral=True)
+            self.card_dirty.add(p['user_name'])
+            return
+
+        if action in ('rice', 'special', 'wash'):
             if not owner:
                 text = (f"{p['user_name']}님의 펫이에요. 다른 길드원 펫에게는 🍪 간식을 줄 수 있어요!"
                         if str(p['discord_id']).isdigit() else

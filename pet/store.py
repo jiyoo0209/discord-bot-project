@@ -1,7 +1,7 @@
 '''
 * 마커 몽글이 — 구글 시트 저장소
 *   pet      : 길드원 1명당 1줄 (logic.FIELDS 순서). 봇이 시작할 때 전부 읽어 메모리에 두고, 바뀐 줄만 다시 씀
-*   pet_book : 다 키운 펫 기록 (user_name · species · grade · date) → 도감
+*   pet_book : 다 키운 펫 기록 (user_name · species · grade · date · pet_name) → 도감 (도감 그림엔 종만 표시)
 *   탭이 없으면 첫 사용 때 자동으로 만듦 (헤더 포함)
 '''
 import gspread
@@ -9,8 +9,9 @@ import gspread
 from sheet.sheet import get_sheet, _locked
 from pet.logic import FIELDS, normalize
 
-BOOK_FIELDS = ['user_name', 'species', 'grade', 'date']
+BOOK_FIELDS = ['user_name', 'species', 'grade', 'date', 'pet_name']
 _ws = {}
+upgraded = set()   # 이번 실행에서 헤더(항목)가 늘어난 탭
 
 
 def _sheet(name, header):
@@ -24,6 +25,7 @@ def _sheet(name, header):
         ws.append_row(header, value_input_option='RAW')
     else:   # 항목이 늘었으면 맨 윗줄(헤더)도 맞춰줌 — 새 칸은 오른쪽 끝에 추가
         if ws.row_values(1) != header:
+            upgraded.add(name)
             if ws.col_count < len(header):
                 ws.add_cols(len(header) - ws.col_count)
             ws.update(range_name=f'A1:{_col(len(header))}1', values=[header], value_input_option='RAW')
@@ -82,5 +84,5 @@ def load_book():
 
 
 @_locked
-def add_book(name, species, grade, date):
-    _sheet('pet_book', BOOK_FIELDS).append_row([name, species, grade, date], value_input_option='RAW')
+def add_book(name, species, grade, date, pet_name=''):
+    _sheet('pet_book', BOOK_FIELDS).append_row([name, species, grade, date, pet_name], value_input_option='RAW')

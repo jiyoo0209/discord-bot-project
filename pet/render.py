@@ -17,6 +17,7 @@ from pet import logic as L
 from util.memory import heavy
 
 _DIR = os.path.join(os.path.dirname(__file__), 'images')
+_BG_DIR = os.path.join(os.path.dirname(__file__), 'backgrounds')
 GRADE_COLOR = {'common': (183, 155, 140), 'rare': (90, 143, 224), 'unique': (154, 111, 224),
                'legendary': (224, 168, 46), 'prestige': (226, 103, 138), 'mythology': (138, 99, 216),
                'h1': (150, 140, 235), 'h2': (125, 110, 230), 'h3': (170, 110, 225)}   # ✦ 히든
@@ -46,11 +47,36 @@ def _pill(d, x, y, text, font, fill, color, pad=16, h=40):
     return w
 
 
+def bg_path(key):
+    path = os.path.join(_BG_DIR, f'{key}.png')
+    return path if key and os.path.exists(path) else None
+
+
+def _card_bg(key, H, seed):
+    '''상점 배경이 있으면 그 그림(꽉 채워 자름) + 글씨가 잘 보이게 살짝 어둡게. 없으면 기본 밤하늘'''
+    path = bg_path(key)
+    if not path:
+        return _background(H, seed)
+    with Image.open(path) as im:
+        im = im.convert('RGB')
+        r = max(W / im.width, H / im.height)
+        im = im.resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
+        x, y = (im.width - W) // 2, (im.height - H) // 2
+        bg = im.crop((x, y, x + W, y + H))
+    shade = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shade)
+    sd.rectangle([500, 0, W, H], fill=(8, 14, 46, 120))        # 오른쪽 글씨 영역은 조금 더 어둡게
+    sd.rectangle([0, 0, 500, H], fill=(8, 14, 46, 40))
+    bg.paste(shade, (0, 0), shade)
+    return bg
+
+
 # ── 펫 카드 ─────────────────────────────────────────────
 @heavy
-def render_card(p, today):
+def render_card(p, today, bg=None):
+    '''bg: 미리보기용 배경 키 (없으면 펫에 적용된 배경)'''
     H = 520
-    img = _background(H, 7 + len(p['user_name']))
+    img = _card_bg(p['bg'] if bg is None else bg, H, 7 + len(p['user_name']))
     d = ImageDraw.Draw(img, 'RGBA')
     # 왼쪽: 이름표 + 펫
     nf = _font(_FONT_BOLD, 30)
@@ -74,9 +100,10 @@ def render_card(p, today):
     x = 520
     tf = _font(_FONT_BOLD, 46)
     sp = L.species_ko(p)
-    title = L.STAGE_NAME[p['stage']] + ('' if p['stage'] == 1 else f' {sp}')
+    name = L.pet_title(p)
+    title = L.STAGE_NAME[p['stage']] + ('' if p['stage'] == 1 else f' {name}')
     if p['stage'] == 4:
-        title = f"{L.GRADE_KO[p['grade']]} {sp}"
+        title = f"{L.GRADE_KO[p['grade']]} {name}"
     d.text((x, 40), _fit(d, title, tf, 640), font=tf, fill=WHITE)
     if p['stage'] == 4:
         gc = GRADE_COLOR[p['grade']]
@@ -108,16 +135,18 @@ def render_card(p, today):
     d.text((x, y + 30), etext, font=ef, fill=(207, 224, 247))
     # 먹이 칸
     y = 300
-    boxes = [('밥', p['rice'], '🍚'), ('특식', p['special'], '🍖'), ('놀아주기', p['play'], '🎾'),
-             ('씻기기', 0 if not L.can_wash(p, today) else 1, '🫧')]
+    boxes = [('밥', p['rice'], '🍚'), ('특식', p['special'], '🍖'),
+             ('씻기기', 0 if not L.can_wash(p, today) else 1, '🫧'), ('포인트', p['point'], '🪙')]
     bwid, gap = 140, 20
     lf, nf2 = _font(_FONT_MED, 18), _font(_FONT_BOLD, 34)
     for i, (lab, n, _e) in enumerate(boxes):
         bx = x + i * (bwid + gap)
         _glass(img, [bx, y, bx + bwid, y + 98], r=18, a=200, line=70)
         d = ImageDraw.Draw(img, 'RGBA')
-        val = (('가능' if n else '완료') if lab == '씻기기' else str(n))
+        val = (('가능' if n else '완료') if lab == '씻기기' else f'{n}P' if lab == '포인트' else str(n))
         f = _font(_FONT_BOLD, 28) if lab == '씻기기' else nf2
+        while d.textlength(val, font=f) > bwid - 16:
+            f = _font(_FONT_BOLD, f.size - 2)
         col = WHITE if n else (120, 140, 175)
         d.text((bx + (bwid - d.textlength(val, font=f)) / 2, y + 14), val, font=f, fill=col)
         d.text((bx + (bwid - d.textlength(lab, font=lf)) / 2, y + 62), lab, font=lf, fill=(142, 163, 199))

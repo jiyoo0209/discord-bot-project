@@ -46,6 +46,7 @@ async def main():
         await bot.load_extension('board.board')
         await bot.load_extension('pet.pet')
         await bot.load_extension('pet.event')
+        await bot.load_extension('pet.shop')
         await bot.load_extension('quest.quest')
         await bot.load_extension('batch.batch')
         await bot.load_extension('panel.panel')
