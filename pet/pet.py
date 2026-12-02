@@ -7,7 +7,7 @@
 *            → 🛒 상점(pet/shop.py)에서 밥·특식·이름 변경권·카드 배경을 삼
 *   🏡 농장 : /농장설치 (길마/서마) 한 채널에 길드원별 농장 이미지 + [❤️ 좋아요] [🐾 몽글이 배치] — 다 자라면 자동 갱신
 *            배치: 다 키운 몽글이 중 최대 10마리 (주인만, 고르지 않으면 높은 등급 순 자동) · 이름표 표시
-*            좋아요는 농장마다 하루 1번 · 그날 첫 좋아요를 누른 사람에게 2P
+*            좋아요는 농장마다 하루 1번 · 누를 때마다 누른 사람에게 2P
 *   기록   : 시트 pet / pet_book 탭 (자동 생성). 로그는 각 펫 메시지의 스레드에만 쌓임
 *   카드 갱신·시트 저장은 몇 초 모아서 한 번에 (램·시트 요청 절약)
 * date   2026.11.30
@@ -362,7 +362,7 @@ class Pet(commands.Cog):
         if not ok:
             await interaction.response.send_message(msg, ephemeral=True)
             return
-        await interaction.response.send_message(msg + (f"\n🪙 오늘 첫 좋아요! **+{got}P** (보유 {giver['point']}P)" if got else ''),
+        await interaction.response.send_message(msg + (f"\n🪙 **+{got}P** (보유 {giver['point']}P)" if got else ''),
                                                 ephemeral=True)
         self.touch(target['user_name'], card=False)
         self.touch(giver['user_name'], card=bool(got))

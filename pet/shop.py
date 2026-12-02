@@ -74,7 +74,7 @@ class ShopView(discord.ui.LayoutView):
             discord.ui.Separator(),
             row(f"🪙 **포인트 모으기**\n-# 그날 첫 길퀘 체크 {L.POINT['check']}P · 점령 참여 {L.POINT['capture']}P · "
                 f"통화 {L.PLAY_MIN}분마다 {L.POINT['voice']}P (깐부와 함께면 {L.PLAY_MIN // L.BUDDY_BOOST}분 · 하루 {L.PLAY_DAY_MAX}번) · "
-                f"깜짝 이벤트 {L.POINT['event']}P · 다 키운 축하 선물 10~30P", 'me', '내 포인트', '🪙', discord.ButtonStyle.primary),
+                f"깜짝 이벤트 {L.POINT['event']}P · 농장 좋아요 1번에 {L.POINT['like']}P · 다 키운 축하 선물 10~30P", 'me', '내 포인트', '🪙', discord.ButtonStyle.primary),
             accent_colour=SHOP_COLOR))
 
 

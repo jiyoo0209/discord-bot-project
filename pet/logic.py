@@ -60,7 +60,7 @@ POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
          'capture': 30,               # 점령 참여
          'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
          'event': 10,                 # 깜짝 이벤트 당첨
-         'like': 2}                   # 몽글이 농장 좋아요 — 그날 처음 누를 때 한 번만
+         'like': 2}                   # 몽글이 농장 좋아요 1번마다 (농장마다 하루 1번)
 PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120}
 NAME_MAX = 6                          # 펫 이름 최대 글자 수
 # 카드 배경 — 그림 pet/backgrounds/{키}.jpg (1200×520) · 색 테마는 pet/render.py THEMES. 여기 적힌 순서대로 상점에 나옴
@@ -394,7 +394,7 @@ def liked_today(p, today):
 
 
 def like(target, giver, today):
-    '''giver(펫 기록)가 target 농장에 좋아요 — 농장마다 하루 1번. 그날 첫 좋아요면 giver 에게 POINT['like'].
+    '''giver(펫 기록)가 target 농장에 좋아요 — 농장마다 하루 1번, 누를 때마다 giver 에게 POINT['like'].
     반환: (성공, 문구, 받은 포인트)'''
     if giver['user_name'] == target['user_name']:
         return False, '내 농장에는 좋아요를 누를 수 없어요. 다른 길드원 농장에 눌러주세요!', 0
@@ -404,7 +404,7 @@ def like(target, giver, today):
     giver['like_date'] = today
     giver['like_list'] = ','.join(done + [target['user_name']])
     target['likes'] += 1
-    got = POINT['like'] if not done else 0
+    got = POINT['like']
     giver['point'] += got
     return True, f"❤️ {target['user_name']}님 농장에 좋아요! (좋아요 {target['likes']}개)", got
 
