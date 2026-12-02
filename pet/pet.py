@@ -5,6 +5,8 @@
 *            [🎨 배경] (주인만, 상점에서 산 배경 바꿔 끼기) · 다 자라면 바로 [🥚 새 알 받기]
 *   포인트 : 길퀘 첫 체크 10P · 점령 30P · 통화 30분 4P(하루 12번) · 깜짝 이벤트 10P · 축하 선물
 *            → 🛒 상점(pet/shop.py)에서 밥·특식·이름 변경권·카드 배경을 삼
+*   🏡 농장 : /농장설치 (길마/서마) 한 채널에 길드원별 농장 이미지(도감에 모은 펫) + [❤️ 좋아요] — 다 자라면 자동 갱신
+*            좋아요는 농장마다 하루 1번 · 그날 첫 좋아요를 누른 사람에게 2P
 *   기록   : 시트 pet / pet_book 탭 (자동 생성). 로그는 각 펫 메시지의 스레드에만 쌓임
 *   카드 갱신·시트 저장은 몇 초 모아서 한 번에 (램·시트 요청 절약)
 * date   2026.11.30
@@ -24,7 +26,8 @@ from util.dates import KST
 from pet import logic as L
 from pet import store
 from pet.store import load_pets, save_pet, load_book, add_book
-from pet.render import render_card, render_book
+from pet.render import render_card, render_book, render_farm
+from config.guild_config import get_setting, set_setting
 from util.memory import run_heavy
 
 FARM_CHANNEL_ID = 1576887599459733604     # 마커농장 채널
@@ -76,6 +79,23 @@ class PetView(discord.ui.View):
             self.add_item(PetButton('newegg', '새 알 받기', '🥚', discord.ButtonStyle.success, row=1))
 
 
+class FarmLike(discord.ui.Button):
+    def __init__(self, likes=0):
+        super().__init__(label=str(likes), emoji='❤️', style=discord.ButtonStyle.secondary, custom_id='farm:like')
+
+    async def callback(self, interaction: discord.Interaction):
+        if _cog is None:
+            await interaction.response.send_message('잠시 후 다시 눌러주세요.', ephemeral=True)
+            return
+        await _cog.on_like(interaction)
+
+
+class FarmView(discord.ui.View):
+    def __init__(self, likes=0):
+        super().__init__(timeout=None)
+        self.add_item(FarmLike(likes))
+
+
 class LegacyView(discord.ui.View):
     '''예전 카드에 남아 있는 [🎾 놀아주기] 버튼 응답용 (카드가 새로 그려지면 사라짐)'''
     def __init__(self):
@@ -92,6 +112,8 @@ class Pet(commands.Cog):
         self.sheet_ids = {}         # 디스코드 ID → 닉네임 (시트 user 탭 discord_id 에 적힌 것만)
         self.extra_givers = {}      # 펫이 없는 사람이 준 간식 기록 (메모리)
         self.dirty, self.card_dirty = set(), set()
+        self.farm_dirty, self.like_dirty = set(), set()   # 농장: 그림 다시 그리기 / 좋아요 숫자만
+        self.by_farm = {}           # 농장 메시지 ID → 닉네임
         self.ready = False
         self.last_day = None
 
@@ -100,6 +122,7 @@ class Pet(commands.Cog):
         _cog = self
         self.bot.add_view(PetView())
         self.bot.add_view(LegacyView())
+        self.bot.add_view(FarmView())
         asyncio.create_task(self._load())
 
     async def cog_unload(self):
@@ -114,6 +137,7 @@ class Pet(commands.Cog):
             self.book = await asyncio.to_thread(load_book)
             await self._load_ids()
             self.by_msg = {int(p['msg_id']): n for n, p in self.pets.items() if str(p['msg_id']).isdigit()}
+            self.by_farm = {int(p['farm_msg']): n for n, p in self.pets.items() if str(p['farm_msg']).isdigit()}
             moved = [n for n, p in self.pets.items() if L.migrate(p)]   # 예전 놀아주기 재고 → 포인트
             self.dirty |= set(moved)
             if moved or 'pet' in store.upgraded:                        # 카드 모양이 바뀌었으면 한 번 전체 갱신
@@ -177,6 +201,7 @@ class Pet(commands.Cog):
                     print(f'[pet] 저장 실패({name}): {e}')
                     self.dirty.add(name)
                     break
+        await self.flush_farm()
         if not self.card_dirty:
             return
         ch = self.bot.get_channel(FARM_CHANNEL_ID)
@@ -198,6 +223,70 @@ class Pet(commands.Cog):
                 self.dirty.add(name)
             except Exception as e:
                 print(f'[pet] 카드 갱신 실패({name}): {type(e).__name__} {e}')
+
+    def farm_channel(self):
+        for g in self.bot.guilds:
+            cid = get_setting(g.id, '_farm_ch')
+            if cid:
+                return self.bot.get_channel(int(cid))
+        return None
+
+    async def flush_farm(self):
+        '''농장 갱신 — 새 펫이 생기면 그림 다시 그리기(한 번에 2장), 좋아요는 버튼 숫자만'''
+        if not (self.farm_dirty or self.like_dirty):
+            return
+        ch = self.farm_channel()
+        if ch is None:
+            self.farm_dirty.clear()
+            self.like_dirty.clear()
+            return
+        for name in list(self.farm_dirty)[:2]:
+            self.farm_dirty.discard(name)
+            self.like_dirty.discard(name)
+            p = self.pets.get(name)
+            if not p or not str(p['farm_msg']).isdigit():
+                continue
+            try:
+                png = await run_heavy(render_farm, name, list(self.book.get(name, [])))
+                await ch.get_partial_message(int(p['farm_msg'])).edit(
+                    attachments=[discord.File(io.BytesIO(png), filename='farm.png')], view=FarmView(p['likes']))
+            except discord.NotFound:
+                p['farm_msg'] = ''
+                self.dirty.add(name)
+            except Exception as e:
+                print(f'[pet] 농장 갱신 실패({name}): {type(e).__name__} {e}')
+        for name in list(self.like_dirty)[:5]:
+            self.like_dirty.discard(name)
+            p = self.pets.get(name)
+            if p and str(p['farm_msg']).isdigit():
+                try:
+                    await ch.get_partial_message(int(p['farm_msg'])).edit(view=FarmView(p['likes']))
+                except Exception as e:
+                    print(f'[pet] 좋아요 갱신 실패({name}): {type(e).__name__} {e}')
+
+    async def on_like(self, interaction: discord.Interaction):
+        if not self.ready:
+            await interaction.response.send_message('펫 정보를 불러오는 중이에요. 잠시 후 다시 눌러주세요.', ephemeral=True)
+            return
+        name = self.by_farm.get(interaction.message.id)
+        target = self.pets.get(name) if name else None
+        if not target:
+            await interaction.response.send_message('이 농장 정보를 찾을 수 없어요.', ephemeral=True)
+            return
+        me = self.sheet_ids.get(interaction.user.id)     # 부계정 방지 — 시트에 디스코드 ID 가 등록된 계정만
+        giver = self.pets.get(me) if me else None
+        if not giver:
+            await interaction.response.send_message('길드원 목록(시트)에 디스코드 계정이 등록되고, 펫이 있는 길드원만 좋아요를 누를 수 있어요.', ephemeral=True)
+            return
+        ok, msg, got = L.like(target, giver, L.today_str())
+        if not ok:
+            await interaction.response.send_message(msg, ephemeral=True)
+            return
+        await interaction.response.send_message(msg + (f"\n🪙 오늘 첫 좋아요! **+{got}P** (보유 {giver['point']}P)" if got else ''),
+                                                ephemeral=True)
+        self.touch(target['user_name'], card=False)
+        self.touch(giver['user_name'], card=bool(got))
+        self.like_dirty.add(target['user_name'])
 
     @flush.before_loop
     async def _wait1(self):
@@ -330,6 +419,7 @@ class Pet(commands.Cog):
                 gift = L.give_bonus(p, v)
                 p['bonus_upto'] = len(self.book[p['user_name']])
                 self.touch(p['user_name'])
+                self.farm_dirty.add(p['user_name'])
                 await self.log(p, f'{star} **{L.GRADE_KO[v]} {sp}**로 다 자랐어요! 도감에 등록됐어요\n'
                                   f'🎁 다 키운 축하 선물: **{gift}**\n'
                                   f'-# 지금 바로 [🥚 새 알 받기]로 새 알을 받을 수 있어요')
@@ -485,6 +575,43 @@ class Pet(commands.Cog):
         if fails:
             text += '\n⚠️ 실패: ' + ', '.join(fails)
         await interaction.followup.send(text[:1900], ephemeral=True)
+
+
+    # ── /농장설치 ──
+    @app_commands.command(name='농장설치', description='(길마/서마) 지금 채널에 길드원별 몽글이 농장을 올림 (이미 있는 농장은 건너뜀)')
+    @app_commands.guild_only()
+    async def farm_install(self, interaction: discord.Interaction):
+        if not (has_role(interaction, '길마') or has_role(interaction, '서마')):
+            await interaction.response.send_message('길마/서마만 사용 가능합니다!', ephemeral=True)
+            return
+        if not self.ready:
+            await interaction.response.send_message('펫 정보를 불러오는 중이에요. 잠시 후 다시 해주세요.', ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        ch = interaction.channel
+        moved = str(get_setting(interaction.guild.id, '_farm_ch') or '') != str(ch.id)
+        set_setting(interaction.guild.id, '_farm_ch', ch.id)
+        made, skipped = [], 0
+        for name, p in list(self.pets.items()):
+            if not moved and str(p['farm_msg']).isdigit():
+                try:
+                    await ch.fetch_message(int(p['farm_msg']))
+                    skipped += 1
+                    continue
+                except discord.NotFound:
+                    pass
+            try:
+                png = await run_heavy(render_farm, name, list(self.book.get(name, [])))
+                msg = await ch.send(file=discord.File(io.BytesIO(png), filename='farm.png'), view=FarmView(p['likes']))
+                self.by_farm = {k: v for k, v in self.by_farm.items() if v != name}
+                p['farm_msg'] = str(msg.id)
+                self.by_farm[msg.id] = name
+                self.touch(name, card=False)
+                made.append(name)
+            except Exception as e:
+                print(f'[pet] 농장 올리기 실패({name}): {type(e).__name__} {e}')
+        text = f'🏡 농장 {len(made)}개를 올렸어요' + (f' · 이미 있는 {skipped}개는 건너뜀' if skipped else '')
+        await interaction.followup.send(text, ephemeral=True)
 
 
 async def setup(bot):

@@ -59,7 +59,8 @@ FOOD_KO = {'rice': '🍚 밥', 'special': '🍖 특식'}
 POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
          'capture': 30,               # 점령 참여
          'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
-         'event': 10}                 # 깜짝 이벤트 당첨
+         'event': 10,                 # 깜짝 이벤트 당첨
+         'like': 2}                   # 몽글이 농장 좋아요 — 그날 처음 누를 때 한 번만
 PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120}
 NAME_MAX = 6                          # 펫 이름 최대 글자 수
 # 카드 배경 — 그림 pet/backgrounds/{키}.jpg (1200×520) · 색 테마는 pet/render.py THEMES. 여기 적힌 순서대로 상점에 나옴
@@ -85,8 +86,9 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'snack_date', 'snack_cnt', 'given_date', 'given_list', 'last_care',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
-          'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own']
-INT_FIELDS = {'bonus_upto', 'point', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
+          'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own',
+          'farm_msg', 'likes', 'like_date', 'like_list']
+INT_FIELDS = {'bonus_upto', 'point', 'likes', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
 
@@ -114,7 +116,7 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     p = normalize({'user_name': name, 'discord_id': discord_id})
     p.update(species='', stage=1, egg_date=today, last_care=today)
     if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·천장 기록은 이어감
-        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]
@@ -301,6 +303,29 @@ def snack(p, giver, today, rnd=random):
     p['last_care'] = today
     events = add_exp(p, EXP['snack'], today, rnd)
     return True, f"+{EXP['snack']}", EXP['snack'], events, was_sad
+
+
+# ── 몽글이 농장 좋아요 ──
+def liked_today(p, today):
+    if p['like_date'] != today or not p['like_list']:
+        return []
+    return [x for x in str(p['like_list']).split(',') if x]
+
+
+def like(target, giver, today):
+    '''giver(펫 기록)가 target 농장에 좋아요 — 농장마다 하루 1번. 그날 첫 좋아요면 giver 에게 POINT['like'].
+    반환: (성공, 문구, 받은 포인트)'''
+    if giver['user_name'] == target['user_name']:
+        return False, '내 농장에는 좋아요를 누를 수 없어요. 다른 길드원 농장에 눌러주세요!', 0
+    done = liked_today(giver, today)
+    if target['user_name'] in done:
+        return False, f"{target['user_name']}님 농장에는 오늘 이미 좋아요를 눌렀어요. 내일 또 눌러주세요!", 0
+    giver['like_date'] = today
+    giver['like_list'] = ','.join(done + [target['user_name']])
+    target['likes'] += 1
+    got = POINT['like'] if not done else 0
+    giver['point'] += got
+    return True, f"❤️ {target['user_name']}님 농장에 좋아요! (좋아요 {target['likes']}개)", got
 
 
 # ── 포인트 지급 (길드 활동) ──
