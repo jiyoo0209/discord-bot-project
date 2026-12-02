@@ -19,7 +19,9 @@ SPECIES = {   # 키: 그림 파일 앞부분 (pet/images/{키}_2.png …)
 GRADES = ['common', 'rare', 'unique', 'legendary', 'prestige', 'mythology']   # 낮음 → 높음
 GRADE_KO = {'common': '일반', 'rare': '레어', 'unique': '유니크',
             'legendary': '레전더리', 'prestige': '프레스티지', 'mythology': '미솔로지'}
-PROB_BASE = [45, 28, 15, 7, 4, 1]     # 등급 확률 (%) — 모두 같음 (정성 점수 없음)
+PROB_BASE = [45, 28, 15, 7, 4, 1]     # 등급 확률 (%) — 모두 같음
+PROB_LUCK = [30, 30, 20, 11, 6, 3]    # 🍀 행운 부적을 가진 채로 다 자라면 (레전더리 이상 12% → 20%)
+SPECIES_CHARM = 50                    # 🔮 종류 부적: 알이 깨질 때 고른 종이 나올 확률 (%) — 히든 3% 는 그대로
 PITY_COMMON = 3                       # 일반 연속 N번 → 다음은 레어 이상
 PITY_LEGEND = 10                      # N마리 동안 레전더리 이상 없음 → 다음은 레전더리 이상
 
@@ -60,7 +62,7 @@ POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
          'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
          'event': 10,                 # 깜짝 이벤트 당첨
          'like': 2}                   # 몽글이 농장 좋아요 1번마다 (농장마다 하루 1번)
-PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120}
+PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120, 'luck': 80, 'sp_charm': 50}
 NAME_MAX = 6                          # 펫 이름 최대 글자 수
 # 카드 배경 — 그림 pet/backgrounds/{키}.jpg (1200×520) · 색 테마는 pet/render.py THEMES. 여기 적힌 순서대로 상점에 나옴
 BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
@@ -86,8 +88,8 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
           'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own',
-          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt']
-INT_FIELDS = {'bonus_upto', 'point', 'likes', 'rename_cnt', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
+          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm']
+INT_FIELDS = {'bonus_upto', 'point', 'likes', 'rename_cnt', 'luck', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
 
@@ -115,16 +117,23 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     p = normalize({'user_name': name, 'discord_id': discord_id})
     p.update(species='', stage=1, egg_date=today, last_care=today)
     if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·이름 변경권·천장 기록은 이어감
-        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]
     return p
 
 
-def roll_species(rnd=random):
-    '''알이 깨질 때(2단계) 종 결정 — 히든 HIDDEN_RATE%, 나머지는 일반 종이 똑같이'''
-    return HIDDEN if rnd.random() * 100 < HIDDEN_RATE else rnd.choice(NORMAL_SPECIES)
+def roll_species(rnd=random, pick=''):
+    '''알이 깨질 때(2단계) 종 결정 — 히든 HIDDEN_RATE%, 나머지는 일반 종이 똑같이.
+    pick(🔮 종류 부적)이 있으면 히든이 아닐 때 SPECIES_CHARM% 로 그 종, 아니면 나머지 종 중에서'''
+    if rnd.random() * 100 < HIDDEN_RATE:
+        return HIDDEN
+    if pick in NORMAL_SPECIES:
+        if rnd.random() * 100 < SPECIES_CHARM:
+            return pick
+        return rnd.choice([s for s in NORMAL_SPECIES if s != pick])
+    return rnd.choice(NORMAL_SPECIES)
 
 
 def species_ko(p, reveal=None):
@@ -162,6 +171,38 @@ def check_name(text):
     if any(c in t for c in '·@#`*_~|<>'):
         return '', '이름에 쓸 수 없는 글자가 있어요.'
     return t, ''
+
+
+def buy_charm(p, item, pick=''):
+    '''🍀 행운 부적(luck) / 🔮 종류 부적(sp_charm, pick=종 키) → (성공, 문구)'''
+    cost = PRICE[item]
+    if item == 'luck' and p['luck']:
+        return False, '🍀 행운 부적을 이미 가지고 있어요. 몽글이가 다 자랄 때 쓰여요!'
+    if item == 'sp_charm':
+        if p['sp_charm']:
+            return False, f"🔮 {SPECIES.get(p['sp_charm'], '')} 부적을 이미 가지고 있어요. 다음에 알이 깨질 때 쓰여요!"
+        if pick not in NORMAL_SPECIES:
+            return False, '종류를 골라주세요.'
+    if p['point'] < cost:
+        return False, f"포인트가 부족해요. (필요 {cost}P · 보유 {p['point']}P)"
+    p['point'] -= cost
+    if item == 'luck':
+        p['luck'] = 1
+        when = '지금 키우는 몽글이가 다 자랄 때' if p['stage'] < 4 else '다음 몽글이가 다 자랄 때'
+        return True, f"🍀 행운 부적을 샀어요! {when} 레전더리 이상 확률이 12% → 20%로 올라가요 (-{cost}P · 남은 {p['point']}P)"
+    p['sp_charm'] = pick
+    when = '지금 알이 깨질 때' if p['stage'] == 1 else '다음 알이 깨질 때'
+    return True, (f"🔮 {SPECIES[pick]} 부적을 샀어요! {when} {SPECIES[pick]} 확률이 약 {SPECIES_CHARM}%로 올라가요 "
+                  f"(-{cost}P · 남은 {p['point']}P)")
+
+
+def charm_text(p):
+    out = []
+    if p['luck']:
+        out.append('행운 부적')
+    if p['sp_charm']:
+        out.append(f"{SPECIES.get(p['sp_charm'], '')} 부적")
+    return ' · '.join(out)
 
 
 def buy(p, item, today=None):
@@ -203,7 +244,7 @@ def given_today(p, today):
 
 
 def grade_probs(p, today):
-    probs = list(PROB_BASE)
+    probs = list(PROB_LUCK if p['luck'] else PROB_BASE)
     if p['since_legend'] >= PITY_LEGEND:
         probs = [0, 0, 0] + probs[3:]
     elif p['common_streak'] >= PITY_COMMON:
@@ -219,6 +260,9 @@ def roll_grade(p, today, rnd=random):
         p['total_raised'] += 1
         return grade
     grade = rnd.choices(GRADES, weights=grade_probs(p, today))[0]
+    if p['luck']:                                       # 🍀 행운 부적은 다 자랄 때 사라짐 (히든이면 다음 몽글이로)
+        p['luck'] = 0
+        p['_luck_used'] = True
     p['grade'] = grade
     p['common_streak'] = p['common_streak'] + 1 if grade == 'common' else 0
     p['since_legend'] = 0 if GRADES.index(grade) >= 3 else p['since_legend'] + 1
@@ -236,7 +280,11 @@ def add_exp(p, amount, today, rnd=random):
     while p['stage'] < 4 and p['exp'] >= STAGE_AT[p['stage']]:
         p['stage'] += 1
         if p['stage'] == 2 and not p['species']:
-            p['species'] = roll_species(rnd)
+            pick = p['sp_charm']
+            p['species'] = roll_species(rnd, pick)
+            if pick:                                    # 🔮 종류 부적은 알이 깨질 때 사라짐
+                p['sp_charm'] = ''
+                p['_sp_charm_used'] = (pick, p['species'] == pick)
         events.append(('stage', p['stage']))
         if p['stage'] == 4:
             events.append(('grade', roll_grade(p, today, rnd)))

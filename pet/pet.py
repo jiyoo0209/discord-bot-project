@@ -489,6 +489,12 @@ class Pet(commands.Cog):
 
     async def after_events(self, p, events):
         sp = L.pet_title(p, reveal=True)
+        used = p.pop('_sp_charm_used', None)
+        if used:
+            pick, hit = used
+            await self.log(p, f'🔮 {L.SPECIES[pick]} 부적 효과로 ' + ('원하던 몽글이를 만났어요!' if hit else '빌어봤지만… 다른 친구가 찾아왔어요!'))
+        if p.pop('_luck_used', False):
+            await self.log(p, '🍀 행운 부적이 쓰였어요! (레전더리 이상 20%)')
         for kind, v in events:
             if kind == 'stage' and v == 2 and p['species'] == L.HIDDEN:
                 await self.log(p, f'✨🐣 알이 깨졌어요… 이건?! **✦ 히든 {sp}**예요!! (2단계 · 빼꼼 아기)')

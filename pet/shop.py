@@ -1,7 +1,8 @@
 '''
 * 마커 몽글이 — 🛒 상점 (몽글 포인트로 구매) · Components V2 (상자 안에 줄마다 버튼)
 *   /상점설치 : (길마/서마) 지금 채널에 ① 몽글이 상점 ② 카드 배경 상점 메시지를 올림 — 재시작해도 버튼 유지
-*   ① 🍚 밥 · 🍖 특식 (내 펫 먹이 칸으로) · ✏️ 이름 변경권 (사서 모아둠 → 카드 버튼으로 사용) · 🪙 내 포인트
+*   ① 🍚 밥 · 🍖 특식 (내 펫 먹이 칸으로) · ✏️ 이름 변경권 (사서 모아둠 → 카드 버튼으로 사용)
+*      🍀 행운 부적 (다 자랄 때 레전더리 이상 20%) · 🔮 종류 부적 (알이 깨질 때 고른 종 약 50%) · 🪙 내 포인트
 *   ② 배경 그림 모음 + 배경마다 [👀 내 카드로 보기] → 내 카드 미리보기(나만 보임) → [🛒 사고 바로 적용]
 *      산 배경은 영구 소장 · 바꿔 끼기는 펫 카드의 [🎨 배경] 버튼 (pet.py → bg_picker)
 *   가격·포인트는 pet/logic.py (POINT · PRICE · BACKGROUNDS), 배경 그림은 pet/backgrounds/{키}.jpg
@@ -71,6 +72,8 @@ class ShopView(discord.ui.LayoutView):
             row(f"🍚 **밥** · **{L.PRICE['rice']}P**\n-# 경험치 +{L.EXP['rice']} · 최대 {L.STOCK_MAX['rice']}개 보관", 'rice', '구매', '🍚'),
             row(f"🍖 **특식** · **{L.PRICE['special']}P**\n-# 경험치 +{L.EXP['special']} · 최대 {L.STOCK_MAX['special']}개 보관", 'special', '구매', '🍖'),
             row(f"✏️ **이름 변경권** · **{L.PRICE['rename']}P**\n-# 지금 키우는 몽글이나 다 키운 몽글이에게 이름을! (예: 닥스훈트·태태) · 몽글이 카드의 [✏️] 버튼으로 사용", 'rename', '구매', '✏️'),
+            row(f"🍀 **행운 부적** · **{L.PRICE['luck']}P**\n-# 가진 채로 몽글이가 다 자라면 레전더리 이상 12% → 20% · 1장만 보관 · 다 자랄 때 사용", 'luck', '구매', '🍀'),
+            row(f"🔮 **종류 부적** · **{L.PRICE['sp_charm']}P**\n-# 원하는 종을 골라요 · 알이 깨질 때 그 종 확률 약 {L.SPECIES_CHARM}% (히든 제외) · 1장만 보관", 'sp_charm', '구매', '🔮'),
             discord.ui.Separator(),
             row(f"🪙 **포인트 모으기**\n-# 그날 첫 길퀘 체크 {L.POINT['check']}P · 점령 참여 {L.POINT['capture']}P · "
                 f"통화 {L.PLAY_MIN}분마다 {L.POINT['voice']}P (깐부와 함께면 {L.PLAY_MIN // L.BUDDY_BOOST}분 · 하루 {L.PLAY_DAY_MAX}번) · "
@@ -126,6 +129,7 @@ async def _me(interaction):
              f"✅ 오늘 길퀘 체크 포인트: {'받음' if p['rice_date'] == today else '아직'}",
              f"🎧 오늘 통화 포인트: {voice} / {L.PLAY_DAY_MAX}번",
              f"✏️ 펫 이름: {p['pet_name'] or '없음'} · 이름 변경권 {p['rename_cnt']}장",
+             f"🍀 부적: {L.charm_text(p) or '없음'}",
              f"🖼️ 배경: {L.bg_name(p['bg'])}" + (f"\n-# 가진 배경: {', '.join(own)}" if own else '')]
     await interaction.response.send_message('\n'.join(lines), ephemeral=True)
 
@@ -206,8 +210,50 @@ async def bg_picker(interaction, p):
     await interaction.response.send_message(f'🎨 내 배경 바꾸기 · 지금: {L.bg_name(p["bg"])}{tip}', view=v, ephemeral=True)
 
 
+# ── 🍀 행운 부적 · 🔮 종류 부적 ──
+async def _luck(interaction):
+    pc, p = await _mine(interaction)
+    if not p:
+        return
+    ok, msg = L.buy_charm(p, 'luck')
+    await interaction.response.send_message(msg, ephemeral=True)
+    if ok:
+        pc.touch(p['user_name'])
+        await pc.log(p, '🍀 행운 부적을 샀어요! 다 자랄 때 좋은 일이 생길지도…')
+
+
+async def _sp_charm(interaction):
+    pc, p = await _mine(interaction)
+    if not p:
+        return
+    if p['sp_charm']:
+        await interaction.response.send_message(L.buy_charm(p, 'sp_charm', p['sp_charm'])[1], ephemeral=True)
+        return
+    if p['point'] < L.PRICE['sp_charm']:
+        await interaction.response.send_message(_short(p).format(L.PRICE['sp_charm']), ephemeral=True)
+        return
+    opts = [discord.SelectOption(label=L.SPECIES[k], value=k) for k in L.NORMAL_SPECIES]
+    sel = discord.ui.Select(placeholder='만나고 싶은 몽글이를 골라주세요', options=opts)
+
+    async def pick(i):
+        pc2, p2 = await _mine(i)
+        if not p2:
+            return
+        ok, msg = L.buy_charm(p2, 'sp_charm', sel.values[0])
+        await i.response.send_message(msg, ephemeral=True)
+        if ok:
+            pc2.touch(p2['user_name'])
+            await pc2.log(p2, f"🔮 {L.SPECIES[sel.values[0]]} 부적을 샀어요! 알이 깨질 때 만날 수 있을까요?")
+    sel.callback = pick
+    v = discord.ui.View(timeout=300)
+    v.add_item(sel)
+    when = '지금 알' if p['stage'] == 1 else '다음 알'
+    await interaction.response.send_message(f"🔮 **종류 부적** {L.PRICE['sp_charm']}P · {when}이 깨질 때 고른 종 확률이 약 {L.SPECIES_CHARM}%로 올라가요\n"
+                                            f"-# ★ 히든은 고를 수 없어요 (히든 확률 3%는 그대로)", view=v, ephemeral=True)
+
+
 ACTIONS = {'rice': lambda i: _buy_food(i, 'rice'), 'special': lambda i: _buy_food(i, 'special'),
-           'rename': _rename, 'me': _me}
+           'rename': _rename, 'me': _me, 'luck': _luck, 'sp_charm': _sp_charm}
 
 
 class Shop(commands.Cog):

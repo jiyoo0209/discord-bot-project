@@ -226,6 +226,9 @@ def render_card(p, today, bg=None):
     else:
         mood = '심심해요'
     recv = 0 if p['snack_date'] != today else p['snack_cnt']
+    ch = L.charm_text(p)
+    if ch:
+        mood = mood.replace('💖 ', '') + '  ·  ' + ch
     _text(d, (x, y), mood.replace('💖 ', ''), mf, (255, 190, 200) if sad and not T['shadow'] else T['text'], T)
     if p['stage'] < 4:
         _text(d, (x, y + 36), f'오늘 받은 간식 {recv} / {L.SNACK_RECV_MAX}', mf, T.get('low', T['sub']), T)
