@@ -336,6 +336,8 @@ FW, FH = 1600, 900
 # 자리 10곳 (발 위치 x, y, 그림 크기) — 좋은 자리(앞줄 가운데)부터. 높은 등급이 앞자리
 FARM_SLOTS = [(727, 702, 210), (373, 648, 195), (1100, 582, 188), (833, 492, 172), (545, 520, 172),
               (191, 494, 168), (1263, 406, 152), (986, 372, 146), (689, 372, 146), (416, 382, 146)]
+# 배경마다 자리를 따로 정하고 싶으면 여기에 (없으면 FARM_SLOTS). 예: 'sky': [(x, y, 크기), … 10개]
+FARM_SLOTS_BY = {}
 
 
 # 농장 제목 간판 — 배경별 (채움, 테두리, 제목, 부제, 뒤 빛)
@@ -368,7 +370,8 @@ def render_farm(name, lineup, book_n=0, kinds=0, bg=''):
         x, y = (im.width - FW) // 2, (im.height - FH) // 2
         img = im.crop((x, y, x + FW, y + FH)).convert('RGBA')
     rnd = random.Random(name)
-    placed = sorted(zip(FARM_SLOTS, lineup[:len(FARM_SLOTS)]), key=lambda t: t[0][1])   # 뒤 → 앞 순서로 그림
+    slots = FARM_SLOTS_BY.get(bg if farm_bg_path(bg) else '', FARM_SLOTS)
+    placed = sorted(zip(slots, lineup[:len(slots)]), key=lambda t: t[0][1])   # 뒤 → 앞 순서로 그림
     lf = _font(_FONT_BOLD, 20)
     for (cx, cy, size), (sp, gr, nm) in placed:
         if L.is_top(gr):
