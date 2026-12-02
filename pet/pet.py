@@ -508,6 +508,8 @@ class Pet(commands.Cog):
                 p['bonus_upto'] = len(self.book[p['user_name']])
                 self.touch(p['user_name'])
                 self.farm_dirty.add(p['user_name'])
+                from pet import rank
+                rank.request()                                  # 🏆 도감 랭킹 다시 그리기 예약
                 await self.log(p, f'{star} **{L.GRADE_KO[v]} {sp}**로 다 자랐어요! 도감에 등록됐어요\n'
                                   f'🎁 다 키운 축하 선물: **{gift}**\n'
                                   f'-# 지금 바로 [🥚 새 알 받기]로 새 알을 받을 수 있어요')

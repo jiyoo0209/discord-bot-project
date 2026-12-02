@@ -305,6 +305,28 @@ def snack(p, giver, today, rnd=random):
     return True, f"+{EXP['snack']}", EXP['snack'], events, was_sad
 
 
+# ── 🏆 도감 랭킹 점수 ── 다 키운 몽글이마다 등급 점수 (같은 펫 여러 번 = 여러 번 더함)
+RANK_PTS = {'common': 1, 'rare': 2, 'unique': 4, 'legendary': 8, 'prestige': 12, 'mythology': 20,
+            'h1': 15, 'h2': 20, 'h3': 30}
+
+
+def rank_rows(book):
+    '''{닉네임: [기록…]} → [(닉네임, 점수, 마리 수, {등급: 개수}, 대표(species, grade))] 점수 높은 순'''
+    out = []
+    for name, rows in book.items():
+        cnt, best = {}, None
+        for sp, gr, *_ in rows:
+            if gr not in RANK_PTS:
+                continue
+            cnt[gr] = cnt.get(gr, 0) + 1
+            if best is None or RANK_PTS[gr] > RANK_PTS[best[1]]:
+                best = (sp, gr)
+        if cnt:
+            out.append((name, sum(RANK_PTS[g] * c for g, c in cnt.items()), sum(cnt.values()), cnt, best))
+    out.sort(key=lambda r: (-r[1], -r[2], r[0]))
+    return out
+
+
 # ── 몽글이 농장 배치 ── 도감 기록(다 키운 펫) 중 최대 FARM_MAX 마리를 골라 농장에 세움
 FARM_MAX = 10
 _RANK = {g: i for i, g in enumerate(GRADES)}
