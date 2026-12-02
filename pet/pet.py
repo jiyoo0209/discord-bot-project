@@ -177,6 +177,7 @@ class Pet(commands.Cog):
             await self._load_ids()
             self.by_msg = {int(p['msg_id']): n for n, p in self.pets.items() if str(p['msg_id']).isdigit()}
             self.by_farm = {int(p['farm_msg']): n for n, p in self.pets.items() if str(p['farm_msg']).isdigit()}
+            self.like_dirty |= set(self.by_farm.values())   # 재시작 때 농장 버튼을 최신 모양으로 (그림은 그대로, 버튼만)
             moved = [n for n, p in self.pets.items() if L.migrate(p)]   # 예전 놀아주기 재고 → 포인트
             self.dirty |= set(moved)
             if moved or 'pet' in store.upgraded:                        # 카드 모양이 바뀌었으면 한 번 전체 갱신
