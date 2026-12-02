@@ -338,6 +338,18 @@ FARM_SLOTS = [(727, 782, 210), (373, 728, 195), (1100, 662, 188), (833, 572, 172
               (191, 574, 168), (1263, 486, 152), (986, 452, 146), (689, 452, 146), (416, 462, 146)]
 
 
+# 농장 제목 간판 — 배경별 (채움, 테두리, 제목, 부제, 뒤 빛)
+FARM_TITLE = {
+    '': ((255, 255, 255, 225), (150, 205, 120, 255), (40, 90, 50), (80, 120, 90), None),
+    'autumn': ((255, 244, 226, 232), (232, 128, 58, 255), (140, 62, 24), (170, 100, 60), (255, 190, 110)),
+    'winter': ((246, 250, 255, 228), (150, 190, 255, 255), (70, 90, 170), (110, 130, 190), (190, 220, 255)),
+    'lavender': ((255, 244, 250, 228), (240, 150, 200, 255), (150, 60, 120), (175, 105, 150), (255, 200, 230)),
+    'sky': ((255, 255, 255, 230), (140, 200, 240, 255), (60, 110, 170), (100, 140, 180), (200, 235, 255)),
+    'star': ((40, 34, 96, 225), (255, 216, 120, 255), (255, 240, 200), (205, 195, 245), (180, 140, 255)),
+    'sea': ((230, 252, 255, 225), (80, 210, 225, 255), (20, 100, 130), (60, 130, 150), (150, 240, 250)),
+}
+
+
 def farm_bg_path(key):
     p = os.path.join(os.path.dirname(__file__), 'farm_bgs', f'{key}.jpg')
     return p if key and os.path.exists(p) else None
@@ -387,9 +399,14 @@ def render_farm(name, lineup, book_n=0, kinds=0, bg=''):
     sub = f'도감 {kinds} / {total}  ·  지금까지 {book_n}마리 키웠어요'
     w = max(d.textlength(title, font=tf), d.textlength(sub, font=sf)) + 80
     x0 = (FW - w) / 2
-    d.rounded_rectangle([x0, 26, x0 + w, 150], radius=30, fill=(255, 255, 255, 225), outline=(150, 205, 120, 255), width=4)
-    d.text(((FW - d.textlength(title, font=tf)) / 2, 40), title, font=tf, fill=(40, 90, 50))
-    d.text(((FW - d.textlength(sub, font=sf)) / 2, 106), sub, font=sf, fill=(80, 120, 90))
+    fill, line, tc, sc, glow = FARM_TITLE.get(bg if farm_bg_path(bg) else '', FARM_TITLE[''])
+    if glow:
+        _glow(img, FW / 2, 88, w * 0.42, glow, 110, 30)
+        d = ImageDraw.Draw(img, 'RGBA')
+    d.rounded_rectangle([x0, 26, x0 + w, 150], radius=30, fill=fill, outline=line, width=4)
+    d.rounded_rectangle([x0 + 8, 34, x0 + w - 8, 142], radius=24, outline=line[:3] + (90,), width=2)
+    d.text(((FW - d.textlength(title, font=tf)) / 2, 40), title, font=tf, fill=tc)
+    d.text(((FW - d.textlength(sub, font=sf)) / 2, 106), sub, font=sf, fill=sc)
     if not lineup:
         ef = _font(_FONT_BOLD, 34)
         t3 = '아직 다 키운 몽글이가 없어요 · 첫 친구를 기다리는 중!'
