@@ -383,7 +383,7 @@ def render_farm(name, lineup, book_n=0, kinds=0, bg=''):
         tw = d.textlength(t, font=lf)
         gc = GRADE_COLOR.get(gr, (150, 150, 150))
         w = tw + 44
-        bx, by = cx - w / 2, cy - 10
+        bx, by = cx - w / 2, cy - 24
         d.rounded_rectangle([bx, by, bx + w, by + 32], radius=16, fill=(255, 255, 255, 235), outline=gc + (255,), width=2)
         d.ellipse([bx + 12, by + 11, bx + 22, by + 21], fill=gc)
         d.text((bx + 30, by + 4), t, font=lf, fill=(60, 60, 80))
