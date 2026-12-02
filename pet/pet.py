@@ -5,7 +5,8 @@
 *            [🎨 배경] (주인만, 상점에서 산 배경 바꿔 끼기) · 다 자라면 바로 [🥚 새 알 받기]
 *   포인트 : 길퀘 첫 체크 10P · 점령 30P · 통화 30분 4P(하루 12번) · 깜짝 이벤트 10P · 축하 선물
 *            → 🛒 상점(pet/shop.py)에서 밥·특식·이름 변경권·카드 배경을 삼
-*   🏡 농장 : /농장설치 (길마/서마) 한 채널에 길드원별 농장 이미지(도감에 모은 펫) + [❤️ 좋아요] — 다 자라면 자동 갱신
+*   🏡 농장 : /농장설치 (길마/서마) 한 채널에 길드원별 농장 이미지 + [❤️ 좋아요] [🐾 몽글이 배치] — 다 자라면 자동 갱신
+*            배치: 다 키운 몽글이 중 최대 10마리 (주인만, 고르지 않으면 높은 등급 순 자동) · 이름표 표시
 *            좋아요는 농장마다 하루 1번 · 그날 첫 좋아요를 누른 사람에게 2P
 *   기록   : 시트 pet / pet_book 탭 (자동 생성). 로그는 각 펫 메시지의 스레드에만 쌓임
 *   카드 갱신·시트 저장은 몇 초 모아서 한 번에 (램·시트 요청 절약)
@@ -26,7 +27,7 @@ from util.dates import KST
 from pet import logic as L
 from pet import store
 from pet.store import load_pets, save_pet, load_book, add_book
-from pet.render import render_card, render_book, render_farm
+from pet.render import render_card, render_book, render_farm, img_name
 from config.guild_config import get_setting, set_setting
 from util.memory import run_heavy
 
@@ -90,10 +91,22 @@ class FarmLike(discord.ui.Button):
         await _cog.on_like(interaction)
 
 
+class FarmPlace(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label='몽글이 배치', emoji='🐾', style=discord.ButtonStyle.secondary, custom_id='farm:place')
+
+    async def callback(self, interaction: discord.Interaction):
+        if _cog is None:
+            await interaction.response.send_message('잠시 후 다시 눌러주세요.', ephemeral=True)
+            return
+        await _cog.on_place(interaction)
+
+
 class FarmView(discord.ui.View):
     def __init__(self, likes=0):
         super().__init__(timeout=None)
         self.add_item(FarmLike(likes))
+        self.add_item(FarmPlace())
 
 
 class LegacyView(discord.ui.View):
@@ -215,7 +228,7 @@ class Pet(commands.Cog):
             try:
                 png = await run_heavy(render_card, dict(p), today)
                 await ch.get_partial_message(int(p['msg_id'])).edit(
-                    attachments=[discord.File(io.BytesIO(png), filename='pet.png')], view=PetView(p, today))
+                    attachments=[discord.File(io.BytesIO(png), filename=img_name(png, 'pet'))], view=PetView(p, today))
             except discord.NotFound:
                 print(f'[pet] {name} 카드 메시지가 없어요 — /알지급 으로 다시 올릴 수 있어요')
                 p['msg_id'] = ''
@@ -247,9 +260,9 @@ class Pet(commands.Cog):
             if not p or not str(p['farm_msg']).isdigit():
                 continue
             try:
-                png = await run_heavy(render_farm, name, list(self.book.get(name, [])))
+                png = await self.farm_png(name)
                 await ch.get_partial_message(int(p['farm_msg'])).edit(
-                    attachments=[discord.File(io.BytesIO(png), filename='farm.png')], view=FarmView(p['likes']))
+                    attachments=[discord.File(io.BytesIO(png), filename='farm.jpg')], view=FarmView(p['likes']))
             except discord.NotFound:
                 p['farm_msg'] = ''
                 self.dirty.add(name)
@@ -263,6 +276,59 @@ class Pet(commands.Cog):
                     await ch.get_partial_message(int(p['farm_msg'])).edit(view=FarmView(p['likes']))
                 except Exception as e:
                     print(f'[pet] 좋아요 갱신 실패({name}): {type(e).__name__} {e}')
+
+    async def farm_png(self, name):
+        book = list(self.book.get(name, []))
+        lineup = L.farm_lineup(self.pets[name], book)
+        return await run_heavy(render_farm, name, lineup, len(book), len({(b[0], b[1]) for b in book}))
+
+    async def on_place(self, interaction: discord.Interaction):
+        '''[🐾 몽글이 배치] — 농장 주인만. 다 키운 몽글이 중 최대 10마리 고르기 (나만 보임)'''
+        if not self.ready:
+            await interaction.response.send_message('펫 정보를 불러오는 중이에요. 잠시 후 다시 눌러주세요.', ephemeral=True)
+            return
+        name = self.by_farm.get(interaction.message.id)
+        p = self.pets.get(name) if name else None
+        if not p:
+            await interaction.response.send_message('이 농장 정보를 찾을 수 없어요.', ephemeral=True)
+            return
+        if str(p['discord_id']) != str(interaction.user.id):
+            await interaction.response.send_message(f'{name}님의 농장이에요. 주인만 몽글이를 배치할 수 있어요!', ephemeral=True)
+            return
+        choices = L.farm_choices(self.book.get(name, []))
+        if not choices:
+            await interaction.response.send_message('아직 다 키운 몽글이가 없어요. 몽글이가 다 자라면 농장에 데려올 수 있어요!', ephemeral=True)
+            return
+        now = {L.farm_key(*x) for x in L.farm_lineup(p, self.book.get(name, []))}
+        opts = []
+        for k, sp, gr, nm, last, c in choices[:25]:
+            label = f"{L.GRADE_KO[gr]} {L.SPECIES.get(sp, sp)}" + (f'·{nm}' if nm else '')
+            desc = (f'×{c} · ' if c > 1 else '') + (f'{last[4:6]}/{last[6:8]} 완성' if len(last) == 8 else '')
+            opts.append(discord.SelectOption(label=label[:100], value=k, description=desc or None, default=k in now))
+        sel = discord.ui.Select(placeholder=f'농장에 세울 몽글이를 골라주세요 (최대 {L.FARM_MAX}마리)',
+                                min_values=1, max_values=min(L.FARM_MAX, len(opts)), options=opts)
+
+        async def pick(i):
+            p['farm_pets'] = ','.join(sel.values)
+            self.touch(name, card=False)
+            self.farm_dirty.add(name)
+            await i.response.send_message(f'🐾 {len(sel.values)}마리를 농장에 배치했어요! 몇 초 뒤 농장이 새로 그려져요\n'
+                                          f'-# 높은 등급일수록 앞자리에 서요', ephemeral=True)
+        sel.callback = pick
+        auto = discord.ui.Button(label='자동 배치 (높은 등급 순)', emoji='✨')
+
+        async def go_auto(i):
+            p['farm_pets'] = ''
+            self.touch(name, card=False)
+            self.farm_dirty.add(name)
+            await i.response.send_message('✨ 높은 등급 순으로 자동 배치할게요! 새로 다 키운 몽글이도 알아서 들어가요', ephemeral=True)
+        auto.callback = go_auto
+        v = discord.ui.View(timeout=300)
+        v.add_item(sel)
+        v.add_item(auto)
+        more = f'\n-# 몽글이가 많아서 높은 등급·최근 순으로 25가지만 보여요' if len(choices) > 25 else ''
+        await interaction.response.send_message(f'🐾 **몽글이 배치** · 다 키운 몽글이 중 최대 {L.FARM_MAX}마리를 골라주세요{more}',
+                                                view=v, ephemeral=True)
 
     async def on_like(self, interaction: discord.Interaction):
         if not self.ready:
@@ -410,7 +476,12 @@ class Pet(commands.Cog):
                 await self.log(p, f'🌱 **3단계 · 아기 {sp}**로 자랐어요!')
             elif kind == 'grade':
                 today = L.today_str()
-                self.book.setdefault(p['user_name'], []).append((p['species'], v, today))
+                self.book.setdefault(p['user_name'], []).append((p['species'], v, today, p['pet_name']))
+                picked = [k for k in str(p['farm_pets']).split(',') if k]
+                if picked and len(picked) < L.FARM_MAX:      # 직접 고른 농장에 빈자리가 있으면 새 친구도 데려옴
+                    k = L.farm_key(p['species'], v, p['pet_name'])
+                    if k not in picked:
+                        p['farm_pets'] = ','.join(picked + [k])
                 try:
                     await asyncio.to_thread(add_book, p['user_name'], p['species'], v, today, p['pet_name'])
                 except Exception as e:
@@ -556,7 +627,7 @@ class Pet(commands.Cog):
                 fresh = False
             try:
                 png = await run_heavy(render_card, dict(p), today)
-                msg = await ch.send(file=discord.File(io.BytesIO(png), filename='pet.png'), view=PetView(p, today))
+                msg = await ch.send(file=discord.File(io.BytesIO(png), filename=img_name(png, 'pet')), view=PetView(p, today))
                 th = await msg.create_thread(name=f'{name}님의 펫 일지', auto_archive_duration=10080)
                 p['msg_id'], p['thread_id'] = str(msg.id), str(th.id)
                 self.by_msg[msg.id] = name
@@ -601,8 +672,8 @@ class Pet(commands.Cog):
                 except discord.NotFound:
                     pass
             try:
-                png = await run_heavy(render_farm, name, list(self.book.get(name, [])))
-                msg = await ch.send(file=discord.File(io.BytesIO(png), filename='farm.png'), view=FarmView(p['likes']))
+                png = await self.farm_png(name)
+                msg = await ch.send(file=discord.File(io.BytesIO(png), filename='farm.jpg'), view=FarmView(p['likes']))
                 self.by_farm = {k: v for k, v in self.by_farm.items() if v != name}
                 p['farm_msg'] = str(msg.id)
                 self.by_farm[msg.id] = name

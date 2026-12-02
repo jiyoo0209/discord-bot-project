@@ -35,6 +35,11 @@ def _img(key, size):
         return im.convert('RGBA').resize((size, size), Image.LANCZOS)
 
 
+def img_name(data, stem):
+    '''바이트 → 파일 이름 (JPEG 면 .jpg)'''
+    return f"{stem}.{'jpg' if data[:2] == b'\xff\xd8' else 'png'}"
+
+
 def _png(img):
     buf = io.BytesIO()
     img.save(buf, 'PNG')
@@ -224,16 +229,22 @@ def render_card(p, today, bg=None):
     _text(d, (x, y), mood.replace('💖 ', ''), mf, (255, 190, 200) if sad and not T['shadow'] else T['text'], T)
     if p['stage'] < 4:
         _text(d, (x, y + 36), f'오늘 받은 간식 {recv} / {L.SNACK_RECV_MAX}', mf, T.get('low', T['sub']), T)
+    if bg_path(key):                       # 그림 배경은 JPEG (PNG 의 1/3 크기)
+        out = img.convert('RGB')
+        img.close()
+        buf = io.BytesIO()
+        out.save(buf, 'JPEG', quality=90)
+        return buf.getvalue()
     return _png(img)
 
 
 # ── 도감 ────────────────────────────────────────────────
 @heavy
 def render_book(name, book, stamp):
-    '''book: [(species, grade, date)] — 같은 칸 여러 번 = ×N'''
+    '''book: [(species, grade, date, pet_name)] — 같은 칸 여러 번 = ×N'''
     species = list(L.SPECIES)
     own = {}
-    for sp, gr, dt in book:
+    for sp, gr, dt, *_ in book:
         c, first = own.get((sp, gr), (0, dt))
         own[(sp, gr)] = (c + 1, min(first, dt) if first else dt)
     got = len(own)
@@ -319,82 +330,67 @@ def render_book(name, book, stamp):
 
 # ── 몽글이 농장 ─────────────────────────────────────────
 FW, FH = 1600, 900
+# 자리 10곳 (발 위치 x, y, 그림 크기) — 좋은 자리(앞줄 가운데)부터. 높은 등급이 앞자리
+FARM_SLOTS = [(727, 782, 210), (373, 728, 195), (1100, 662, 188), (833, 572, 172), (545, 600, 172),
+              (191, 574, 168), (1263, 486, 152), (986, 452, 146), (689, 452, 146), (416, 462, 146)]
+
+
 @heavy
-def render_farm(name, book):
-    '''몽글이 농장 — 도감에 모은 몽글이(종×등급, 같은 칸 여러 번이면 ×N)를 들판에 배치'''
-    own = {}
-    for sp, gr, dt in book:
-        own[(sp, gr)] = own.get((sp, gr), 0) + 1
-    order = {g: i for i, g in enumerate(L.GRADES + L.HIDDEN_GRADES)}
-    ents = sorted(own.items(), key=lambda kv: (order.get(kv[0][1], 0), kv[0][0]))   # 낮은 등급 → 뒤쪽
-    n = len(ents)
+def render_farm(name, lineup, book_n=0, kinds=0):
+    '''몽글이 농장 — lineup: [(species, grade, pet_name)] 최대 10마리 (logic.farm_lineup)'''
     path = next((x for x in (os.path.join(_DIR, 'farm_bg.jpg'), os.path.join(_DIR, 'farm_bg.png')) if os.path.exists(x)),
-                bg_path('meadow'))   # 농장 전용 그림(pet/images/farm_bg.jpg)이 없으면 봄 들판
+                bg_path('meadow'))
     with Image.open(path) as im:
-        im = im.convert('RGB'); r = max(FW / im.width, FH / im.height)
-        im = im.resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
+        im = im.convert('RGB')
+        r = max(FW / im.width, FH / im.height)
+        if r != 1:
+            im = im.resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
         x, y = (im.width - FW) // 2, (im.height - FH) // 2
         img = im.crop((x, y, x + FW, y + FH)).convert('RGBA')
-    d = ImageDraw.Draw(img, 'RGBA')
-    # 펫 배치: 뒤(작게) → 앞(크게), 높은 등급이 앞쪽
-    R = 1 if n <= 5 else 2 if n <= 12 else 3 if n <= 21 else 4 if n <= 32 else 5
-    base = {1: 215, 2: 185, 3: 155, 4: 130, 5: 112}[R]
-    weights = [1 + 0.25 * (R - 1 - i) for i in range(R)]       # 뒷줄에 조금 더 많이
-    cnt = [round(n * w / sum(weights)) for w in weights]
-    cnt[-1] = n - sum(cnt[:-1])
-    rows, i = [], 0
-    for c in cnt:
-        rows.append(ents[i:i + c]); i += c
     rnd = random.Random(name)
-    for ri, row in enumerate(rows):
-        t = ri / (R - 1) if R > 1 else 1
-        cy0 = 585 + (835 - 585) * t if R > 1 else 800
-        size = int(base * (0.72 + 0.28 * t))
-        row = list(row); rnd.shuffle(row)
-        m = len(row)
-        off = (0.25 if ri % 2 else -0.25) * (FW - 140) / max(1, m) if R > 1 else 0
-        for j, ((sp, gr), c) in enumerate(row):
-            cx = 70 + (FW - 140) * (j + 0.5) / m + off * 0.5 + rnd.randint(-14, 14)
-            cy = cy0 + rnd.randint(-8, 8)
-            sh = Image.new('RGBA', (size, size // 4), (0, 0, 0, 0))
-            ImageDraw.Draw(sh).ellipse([0, 0, size - 1, size // 4 - 1], fill=(40, 80, 30, 80))
-            sh = sh.filter(ImageFilter.GaussianBlur(4))
-            img.paste(sh, (int(cx - size / 2), int(cy - size // 8)), sh)
-            if L.is_top(gr):
-                _glow(img, cx, cy - size * 0.45, size * 0.45, GRADE_COLOR[gr], 80, 18)
-            pic = _img(f'{sp}_{gr}', size)
-            if rnd.random() < .5:
-                pic = pic.transpose(Image.FLIP_LEFT_RIGHT)
-            img.paste(pic, (int(cx - size / 2), int(cy - size * 0.92)), pic)
-            d = ImageDraw.Draw(img, 'RGBA')
-            if c > 1:
-                f = _font(_FONT_BOLD, max(15, size // 9)); t2 = f'×{c}'
-                w = d.textlength(t2, font=f) + 16
-                bx, by = cx + size * 0.2, cy - size * 0.95
-                d.rounded_rectangle([bx, by, bx + w, by + f.size + 10], radius=(f.size + 10) // 2, fill=(43, 53, 87, 230))
-                d.text((bx + 8, by + 3), t2, font=f, fill=WHITE)
-    # 간판
-    tf, sf = _font(_FONT_BOLD, 46), _font(_FONT_MED, 22)
+    placed = sorted(zip(FARM_SLOTS, lineup[:len(FARM_SLOTS)]), key=lambda t: t[0][1])   # 뒤 → 앞 순서로 그림
+    lf = _font(_FONT_BOLD, 20)
+    for (cx, cy, size), (sp, gr, nm) in placed:
+        sh = Image.new('RGBA', (int(size * .8), size // 5), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).ellipse([0, 0, sh.width - 1, sh.height - 1], fill=(40, 90, 30, 85))
+        sh = sh.filter(ImageFilter.GaussianBlur(5))
+        img.paste(sh, (int(cx - sh.width / 2), int(cy - sh.height / 2)), sh)
+        if L.is_top(gr):
+            _glow(img, cx, cy - size * 0.45, size * 0.45, GRADE_COLOR[gr], 80, 18)
+        pic = _img.__wrapped__(f'{sp}_{gr}', size)
+        if rnd.random() < .5:
+            pic = pic.transpose(Image.FLIP_LEFT_RIGHT)
+        img.paste(pic, (int(cx - size / 2), int(cy - size * 0.97)), pic)
+        # 이름표
+        d = ImageDraw.Draw(img, 'RGBA')
+        t = L.farm_label(sp, gr, nm)
+        tw = d.textlength(t, font=lf)
+        gc = GRADE_COLOR.get(gr, (150, 150, 150))
+        w = tw + 44
+        bx, by = cx - w / 2, cy + 8
+        d.rounded_rectangle([bx, by, bx + w, by + 32], radius=16, fill=(255, 255, 255, 235), outline=gc + (255,), width=2)
+        d.ellipse([bx + 12, by + 11, bx + 22, by + 21], fill=gc)
+        d.text((bx + 30, by + 4), t, font=lf, fill=(60, 60, 80))
+    # 제목 (가운데 위)
+    d = ImageDraw.Draw(img, 'RGBA')
+    tf, sf = _font(_FONT_BOLD, 46), _font(_FONT_MED, 21)
     title = f'{name}님의 몽글이 농장'
     total = sum(len(L.grades_of(s)) for s in L.SPECIES)
-    top = sum(c for (s, g), c in own.items() if L.is_top(g))
-    sub = f'도감 {n} / {total}  ·  지금까지 {len(book)}마리  ·  레전더리 이상 {top}마리'
-    tw = max(d.textlength(title, font=tf), d.textlength(sub, font=sf)) + 60 + 96 + 18
-    d.rounded_rectangle([40, 36, 40 + tw, 172], radius=28, fill=(255, 255, 255, 220), outline=(150, 205, 120, 255), width=4)
-    try:
-        em = Image.open(os.path.join(os.path.dirname(__file__), '..', 'board', 'emblem.png')).convert('RGBA'); em = em.resize((int(em.width * 96 / em.height), 96), Image.LANCZOS)
-        img.paste(em, (60, 56), em); tx = 60 + em.width + 18
-    except Exception:
-        tx = 70
-    d = ImageDraw.Draw(img, 'RGBA')
-    d.text((tx, 52), title, font=tf, fill=(40, 90, 50))
-    d.text((tx, 116), sub, font=sf, fill=(70, 110, 80))
-    if not n:
+    sub = f'도감 {kinds} / {total}  ·  지금까지 {book_n}마리 키웠어요'
+    w = max(d.textlength(title, font=tf), d.textlength(sub, font=sf)) + 80
+    x0 = (FW - w) / 2
+    d.rounded_rectangle([x0, 26, x0 + w, 150], radius=30, fill=(255, 255, 255, 225), outline=(150, 205, 120, 255), width=4)
+    d.text(((FW - d.textlength(title, font=tf)) / 2, 40), title, font=tf, fill=(40, 90, 50))
+    d.text(((FW - d.textlength(sub, font=sf)) / 2, 106), sub, font=sf, fill=(80, 120, 90))
+    if not lineup:
         ef = _font(_FONT_BOLD, 34)
         t3 = '아직 다 키운 몽글이가 없어요 · 첫 친구를 기다리는 중!'
         w3 = d.textlength(t3, font=ef) + 60
-        d.rounded_rectangle([(FW - w3) / 2, 640, (FW + w3) / 2, 712], radius=36, fill=(255, 255, 255, 210))
-        d.text(((FW - w3) / 2 + 30, 655), t3, font=ef, fill=(60, 110, 70))
+        d.rounded_rectangle([(FW - w3) / 2, 560, (FW + w3) / 2, 632], radius=36, fill=(255, 255, 255, 215))
+        d.text(((FW - w3) / 2 + 30, 575), t3, font=ef, fill=(60, 110, 70))
     out = img.convert('RGB')
     img.close()
-    return _png(out)
+    buf = io.BytesIO()
+    out.save(buf, 'JPEG', quality=88)     # 그림 배경이라 PNG 는 2MB 가까이 → JPEG
+    out.close()
+    return buf.getvalue()

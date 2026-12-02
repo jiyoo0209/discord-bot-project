@@ -73,13 +73,13 @@ def save_pet(p, row_of):
 
 
 def load_book():
-    '''{닉네임: [(species, grade, date), ...]}'''
+    '''{닉네임: [(species, grade, date, pet_name), ...]}'''
     ws = _sheet('pet_book', BOOK_FIELDS)
     out = {}
     for r in ws.get_all_values()[1:]:
-        r = (r + ['', '', '', ''])[:4]
+        r = (r + ['', '', '', '', ''])[:5]
         if r[0].strip():
-            out.setdefault(r[0].strip(), []).append((r[1], r[2], r[3]))
+            out.setdefault(r[0].strip(), []).append((r[1], r[2], r[3], r[4].strip()))
     return out
 
 

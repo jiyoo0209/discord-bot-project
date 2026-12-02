@@ -87,7 +87,7 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
           'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own',
-          'farm_msg', 'likes', 'like_date', 'like_list']
+          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets']
 INT_FIELDS = {'bonus_upto', 'point', 'likes', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
@@ -116,7 +116,7 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     p = normalize({'user_name': name, 'discord_id': discord_id})
     p.update(species='', stage=1, egg_date=today, last_care=today)
     if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·천장 기록은 이어감
-        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]
@@ -303,6 +303,51 @@ def snack(p, giver, today, rnd=random):
     p['last_care'] = today
     events = add_exp(p, EXP['snack'], today, rnd)
     return True, f"+{EXP['snack']}", EXP['snack'], events, was_sad
+
+
+# ── 몽글이 농장 배치 ── 도감 기록(다 키운 펫) 중 최대 FARM_MAX 마리를 골라 농장에 세움
+FARM_MAX = 10
+_RANK = {g: i for i, g in enumerate(GRADES)}
+_RANK.update({g: 10 for g in HIDDEN_GRADES})
+
+
+def farm_key(sp, gr, nm=''):
+    return f'{sp}:{gr}:{nm}'
+
+
+def farm_label(sp, gr, nm=''):
+    '''농장 이름표 — 이름이 있으면 이름, 없으면 종 (히든은 이름을 숨김)'''
+    if nm:
+        return nm
+    return '★ 히든' if sp == HIDDEN else SPECIES.get(sp, sp)
+
+
+def farm_choices(book):
+    '''고를 수 있는 몽글이 — 같은 종·등급·이름은 하나로 묶음 (×N). 높은 등급 → 최근 순
+    반환: [(key, species, grade, name, 마지막 날짜, 개수)]'''
+    seen = {}
+    for sp, gr, dt, *rest in book:
+        nm = rest[0] if rest else ''
+        k = farm_key(sp, gr, nm)
+        c, last = seen.get(k, (0, ''))
+        seen[k] = (c + 1, max(last, str(dt)))
+    out = []
+    for k, (c, last) in seen.items():
+        sp, gr, nm = k.split(':', 2)
+        out.append((k, sp, gr, nm, last, c))
+    out.sort(key=lambda x: x[4], reverse=True)
+    out.sort(key=lambda x: _RANK.get(x[2], 0), reverse=True)
+    return out
+
+
+def farm_lineup(p, book):
+    '''농장에 세울 몽글이 [(species, grade, name)] — 고른 게 없으면 높은 등급 순으로 FARM_MAX 마리 자동'''
+    ch = farm_choices(book)
+    by = {c[0]: c for c in ch}
+    picked = [k for k in str(p.get('farm_pets') or '').split(',') if k in by]
+    rows = [by[k] for k in picked] if picked else ch
+    rows = sorted(rows[:FARM_MAX], key=lambda x: _RANK.get(x[2], 0), reverse=True)
+    return [(c[1], c[2], c[3]) for c in rows]
 
 
 # ── 몽글이 농장 좋아요 ──

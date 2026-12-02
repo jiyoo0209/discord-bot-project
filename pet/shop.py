@@ -15,7 +15,7 @@ from discord.ext import commands
 from roleSetting.roleSetting import has_role
 from pet import logic as L
 from pet import pet as P
-from pet.render import render_card, bg_path
+from pet.render import render_card, bg_path, img_name
 from util.memory import run_heavy
 
 SHOP_COLOR = 0x3fb8f3
@@ -193,7 +193,7 @@ async def _bg_preview(interaction, key):
             await _bg_apply(i, key)
         b.callback = go
         v.add_item(b)
-    await interaction.followup.send(text, file=discord.File(io.BytesIO(png), filename='preview.png'), view=v, ephemeral=True)
+    await interaction.followup.send(text, file=discord.File(io.BytesIO(png), filename=img_name(png, 'preview')), view=v, ephemeral=True)
 
 
 async def _bg_apply(interaction, key):
