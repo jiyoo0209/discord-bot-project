@@ -375,6 +375,8 @@ class Pet(commands.Cog):
         self.touch(target['user_name'], card=False)
         self.touch(giver['user_name'], card=bool(got))
         self.like_dirty.add(target['user_name'])
+        if got:
+            await self.log(giver, f"❤️ {target['user_name']}님 농장에 좋아요! 🪙 +{got}P (보유 {giver['point']}P)")
 
     @flush.before_loop
     async def _wait1(self):
@@ -525,7 +527,7 @@ class Pet(commands.Cog):
                 from pet import rank
                 rank.request()                                  # 🏆 도감 랭킹 다시 그리기 예약
                 await self.log(p, f'{star} **{L.GRADE_KO[v]} {sp}**로 다 자랐어요! 도감에 등록됐어요\n'
-                                  f'🎁 다 키운 축하 선물: **{gift}**\n'
+                                  f"🎁 다 키운 축하 선물: **{gift}** (보유 {p['point']}P)\n"
                                   f'-# 지금 바로 [🥚 새 알 받기]로 새 알을 받을 수 있어요')
 
     # ── 버튼 ──
@@ -585,7 +587,7 @@ class Pet(commands.Cog):
             self.touch(p['user_name'])
             back = msg.split('(다 자라고', 1)
             await self.log(p, f"{EMOJI[action]} **{p['user_name']}**님이 {DONE_TEXT[action]} (+{gain})"
-                              + (f"\n-# 🪙 다 자라고{back[1].rstrip(')')}" if len(back) > 1 else ''))
+                              + (f"\n🪙 다 자라고{back[1].rstrip(')')} (보유 {p['point']}P)" if len(back) > 1 else ''))
             await self.after_events(p, events)
             return
 
