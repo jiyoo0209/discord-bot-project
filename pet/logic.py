@@ -87,8 +87,8 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
           'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own',
-          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets']
-INT_FIELDS = {'bonus_upto', 'point', 'likes', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
+          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt']
+INT_FIELDS = {'bonus_upto', 'point', 'likes', 'rename_cnt', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
 
@@ -115,8 +115,8 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     '''새 알 — 종은 아직 안 정함 (알이 깨지는 2단계 순간에 뽑음 → 시트에도 미리 안 보임). 천장 기록·인벤토리는 이어감'''
     p = normalize({'user_name': name, 'discord_id': discord_id})
     p.update(species='', stage=1, egg_date=today, last_care=today)
-    if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·천장 기록은 이어감
-        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+    if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·이름 변경권·천장 기록은 이어감
+        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]
@@ -320,6 +320,20 @@ def farm_label(sp, gr, nm=''):
     if nm:
         return nm
     return '★ 히든' if sp == HIDDEN else SPECIES.get(sp, sp)
+
+
+def rename_farm_key(p, old, new, book):
+    '''다 키운 펫 이름이 바뀌면 농장 배치 목록도 맞춤 — 같은 이름표의 다른 펫이 남아 있으면 둘 다 둠'''
+    picked = [k for k in str(p.get('farm_pets') or '').split(',') if k]
+    if old not in picked or old == new:
+        return
+    still = any(farm_key(b[0], b[1], b[3] if len(b) > 3 else '') == old for b in book)
+    if still:
+        if new not in picked and len(picked) < FARM_MAX:
+            picked.append(new)
+    else:
+        picked = [new if k == old else k for k in picked]
+    p['farm_pets'] = ','.join(dict.fromkeys(picked))
 
 
 def farm_choices(book):

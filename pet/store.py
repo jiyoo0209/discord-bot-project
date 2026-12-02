@@ -4,6 +4,8 @@
 *   pet_book : 다 키운 펫 기록 (user_name · species · grade · date · pet_name) → 도감 (도감 그림엔 종만 표시)
 *   탭이 없으면 첫 사용 때 자동으로 만듦 (헤더 포함)
 '''
+import re
+
 import gspread
 
 from sheet.sheet import get_sheet, _locked
@@ -73,16 +75,39 @@ def save_pet(p, row_of):
 
 
 def load_book():
-    '''{닉네임: [(species, grade, date, pet_name), ...]}'''
+    '''{닉네임: [(species, grade, date, pet_name, 시트 줄 번호), ...]}'''
     ws = _sheet('pet_book', BOOK_FIELDS)
     out = {}
-    for r in ws.get_all_values()[1:]:
+    for i, r in enumerate(ws.get_all_values()[1:], start=2):
         r = (r + ['', '', '', '', ''])[:5]
         if r[0].strip():
-            out.setdefault(r[0].strip(), []).append((r[1], r[2], r[3], r[4].strip()))
+            out.setdefault(r[0].strip(), []).append((r[1], r[2], r[3], r[4].strip(), i))
     return out
 
 
 @_locked
 def add_book(name, species, grade, date, pet_name=''):
-    _sheet('pet_book', BOOK_FIELDS).append_row([name, species, grade, date, pet_name], value_input_option='RAW')
+    '''추가한 줄 번호 반환 (모르면 0)'''
+    res = _sheet('pet_book', BOOK_FIELDS).append_row([name, species, grade, date, pet_name], value_input_option='RAW')
+    m = re.search(r'![A-Z]+(\d+)', str((res or {}).get('updates', {}).get('updatedRange', '')))
+    return int(m.group(1)) if m else 0
+
+
+@_locked
+def set_book_name(row, entry, new_name):
+    '''다 키운 펫 이름 바꾸기 — entry = (닉네임, species, grade, date, 예전 이름). 줄 번호가 맞는지 확인 후 E칸만 수정
+    (줄 번호를 모르거나 어긋나면 같은 기록을 찾아서). 고친 줄 번호 반환'''
+    ws = _sheet('pet_book', BOOK_FIELDS)
+    want = [str(x) for x in entry]
+    if row:
+        r = (ws.row_values(row) + [''] * 5)[:5]
+        if [x.strip() for x in r] != want:
+            row = 0
+    if not row:
+        for i, r in enumerate(ws.get_all_values()[1:], start=2):
+            if [x.strip() for x in (r + [''] * 5)[:5]] == want:
+                row = i
+                break
+    if row:
+        ws.update(range_name=f'E{row}', values=[[new_name]], value_input_option='RAW')
+    return row

@@ -2,7 +2,7 @@
 * 마커 몽글이 (마커농장) — 길드원마다 펫 카드 1장 + 버튼 + 펫별 일지 스레드
 *   /알지급 : (길마/서마) 길드원 목록에서 아직 알이 없는 멤버에게 알 카드를 농장 채널에 순서대로 올림
 *   버튼   : [🍚 밥] [🍖 특식] [🫧 씻기기] (주인만) · [🍪 간식 주기] (다른 길드원, 하루 3번) · [📖 도감]
-*            [🎨 배경] (주인만, 상점에서 산 배경 바꿔 끼기) · 다 자라면 바로 [🥚 새 알 받기]
+*            [🎨 배경] (주인만, 상점에서 산 배경 바꿔 끼기) · [✏️ 이름 변경권 N] (지금 펫 / 다 키운 펫 골라 이름 짓기) · 다 자라면 바로 [🥚 새 알 받기]
 *   포인트 : 길퀘 첫 체크 10P · 점령 30P · 통화 30분 4P(하루 12번) · 깜짝 이벤트 10P · 축하 선물
 *            → 🛒 상점(pet/shop.py)에서 밥·특식·이름 변경권·카드 배경을 삼
 *   🏡 농장 : /농장설치 (길마/서마) 한 채널에 길드원별 농장 이미지 + [❤️ 좋아요] [🐾 몽글이 배치] — 다 자라면 자동 갱신
@@ -26,7 +26,7 @@ from sheet.sheet import get_dashboard_records
 from util.dates import KST
 from pet import logic as L
 from pet import store
-from pet.store import load_pets, save_pet, load_book, add_book
+from pet.store import load_pets, save_pet, load_book, add_book, set_book_name
 from pet.render import render_card, render_book, render_farm, img_name
 from config.guild_config import get_setting, set_setting
 from util.memory import run_heavy
@@ -67,6 +67,7 @@ class PetView(discord.ui.View):
                                     disabled=not L.can_new_egg(p, today), row=0))
             self.add_item(PetButton('book', '도감', '📖', discord.ButtonStyle.primary, row=0))
             self.add_item(PetButton('bg', '배경', '🎨', row=0))
+            self.add_item(PetButton('rename', f"이름 변경권 {p['rename_cnt']}", '✏️', row=0))
             return
         n = (lambda k: p[k]) if p is not None else (lambda k: 1)
         wash_ok = True if p is None else L.can_wash(p, today)
@@ -76,6 +77,7 @@ class PetView(discord.ui.View):
         self.add_item(PetButton('snack', '간식 주기', '🍪', row=1))
         self.add_item(PetButton('book', '도감', '📖', discord.ButtonStyle.primary, row=1))
         self.add_item(PetButton('bg', '배경', '🎨', row=1))
+        self.add_item(PetButton('rename', f"이름 변경권 {p['rename_cnt']}" if p else '이름 변경권', '✏️', row=1))
         if p is None:
             self.add_item(PetButton('newegg', '새 알 받기', '🥚', discord.ButtonStyle.success, row=1))
 
@@ -107,6 +109,18 @@ class FarmView(discord.ui.View):
         super().__init__(timeout=None)
         self.add_item(FarmLike(likes))
         self.add_item(FarmPlace())
+
+
+class NameModal(discord.ui.Modal, title='✏️ 몽글이 이름 짓기'):
+    def __init__(self, cog, owner, target, current):
+        super().__init__()
+        self.cog, self.owner, self.target = cog, owner, target
+        self.name = discord.ui.TextInput(label=f'이름 ({L.NAME_MAX}글자까지) · 변경권 1장 사용',
+                                         default=current or None, max_length=L.NAME_MAX, required=True)
+        self.add_item(self.name)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await self.cog.apply_name(interaction, self.owner, self.target, self.name.value)
 
 
 class LegacyView(discord.ui.View):
@@ -476,14 +490,17 @@ class Pet(commands.Cog):
                 await self.log(p, f'🌱 **3단계 · 아기 {sp}**로 자랐어요!')
             elif kind == 'grade':
                 today = L.today_str()
-                self.book.setdefault(p['user_name'], []).append((p['species'], v, today, p['pet_name']))
+                mine = self.book.setdefault(p['user_name'], [])
+                mine.append((p['species'], v, today, p['pet_name'], 0))
+                idx = len(mine) - 1
                 picked = [k for k in str(p['farm_pets']).split(',') if k]
                 if picked and len(picked) < L.FARM_MAX:      # 직접 고른 농장에 빈자리가 있으면 새 친구도 데려옴
                     k = L.farm_key(p['species'], v, p['pet_name'])
                     if k not in picked:
                         p['farm_pets'] = ','.join(picked + [k])
                 try:
-                    await asyncio.to_thread(add_book, p['user_name'], p['species'], v, today, p['pet_name'])
+                    row = await asyncio.to_thread(add_book, p['user_name'], p['species'], v, today, p['pet_name'])
+                    mine[idx] = mine[idx][:4] + (row,)
                 except Exception as e:
                     print(f'[pet] 도감 저장 실패: {e}')
                 star = '🌟' if L.is_top(v) else '🎉'
@@ -515,6 +532,13 @@ class Pet(commands.Cog):
             stamp = datetime.now(KST).strftime('%Y/%m/%d %H:%M')
             png = await run_heavy(render_book, p['user_name'], list(self.book.get(p['user_name'], [])), stamp)
             await interaction.followup.send(file=discord.File(io.BytesIO(png), filename='book.png'), ephemeral=True)
+            return
+
+        if action == 'rename':
+            if not owner:
+                await interaction.response.send_message('주인만 이름 변경권을 쓸 수 있어요.', ephemeral=True)
+                return
+            await self.rename_menu(interaction, p)
             return
 
         if action == 'bg':
@@ -582,6 +606,88 @@ class Pet(commands.Cog):
             await interaction.response.send_message('🥚 새 알을 받았어요! 무엇이 태어날까요?', ephemeral=True)
             self.touch(new['user_name'])
             await self.log(new, f"🥚 **{new['user_name']}**님에게 새 수수께끼 알이 도착했어요! ({new['total_raised'] + 1}번째 알)")
+
+    # ── ✏️ 이름 변경권 — 지금 키우는 몽글이 / 다 키운 몽글이 중 골라서 이름 짓기 ──
+    async def rename_menu(self, interaction, p):
+        name = p['user_name']
+        if p['rename_cnt'] <= 0:
+            await interaction.response.send_message(f"이름 변경권이 없어요. 🛒 상점에서 {L.PRICE['rename']}P로 살 수 있어요!", ephemeral=True)
+            return
+        book = self.book.get(name, [])
+        opts = []
+        done_now = p['stage'] >= 4 and book         # 다 자란 지금 펫 = 도감 마지막 기록
+        if 2 <= p['stage']:
+            opts.append(discord.SelectOption(label=f"지금 키우는 {L.pet_title(p)}"[:100], value='cur', emoji='🐣',
+                                             description=f"{L.STAGE_NAME[p['stage']]} · 이름: {p['pet_name'] or '없음'}"))
+        idxs = list(range(len(book) - (1 if done_now else 0)))
+        idxs.sort(key=lambda i: (L._RANK.get(book[i][1], 0), book[i][2]), reverse=True)
+        for i in idxs[:25 - len(opts)]:
+            sp, gr, dt, nm = book[i][:4]
+            label = f"{L.GRADE_KO.get(gr, gr)} {L.SPECIES.get(sp, sp)}" + (f'·{nm}' if nm else '')
+            opts.append(discord.SelectOption(label=label[:100], value=f'b{i}', emoji='🏆',
+                                             description=f"{dt[4:6]}/{dt[6:8]} 완성" if len(dt) == 8 else None))
+        if not opts:
+            await interaction.response.send_message('아직 이름을 지을 몽글이가 없어요. 알이 깨지면(2단계부터) 지을 수 있어요!', ephemeral=True)
+            return
+        sel = discord.ui.Select(placeholder='이름을 지어줄 몽글이를 골라주세요', options=opts)
+
+        async def pick(i):
+            v = sel.values[0]
+            cur = p['pet_name'] if v == 'cur' else book[int(v[1:])][3]
+            await i.response.send_modal(NameModal(self, name, v, cur))
+        sel.callback = pick
+        view = discord.ui.View(timeout=300)
+        view.add_item(sel)
+        await interaction.response.send_message(f"✏️ **이름 변경권** {p['rename_cnt']}장 · 지금 키우는 몽글이나 다 키운 몽글이에게 이름을 지어줘요\n"
+                                                f"-# 다 키운 몽글이 이름은 농장 이름표와 도감 기록에 남아요", view=view, ephemeral=True)
+
+    async def apply_name(self, interaction, owner, target, new):
+        p = self.pets.get(owner)
+        if not p or str(p['discord_id']) != str(interaction.user.id):
+            await interaction.response.send_message('주인만 이름을 지을 수 있어요.', ephemeral=True)
+            return
+        new, err = L.check_name(new)
+        if not err and p['rename_cnt'] <= 0:
+            err = '이름 변경권이 없어요.'
+        if err:
+            await interaction.response.send_message(err, ephemeral=True)
+            return
+        book = self.book.get(owner, [])
+        done_now = p['stage'] >= 4 and book
+        if target == 'cur' and done_now:
+            target = f'b{len(book) - 1}'              # 다 자란 지금 펫 → 도감 기록도 같이
+            p['pet_name'] = new
+        if target == 'cur':
+            if p['stage'] < 2:
+                await interaction.response.send_message('알이 깨진 뒤에 이름을 지을 수 있어요!', ephemeral=True)
+                return
+            p['pet_name'] = new
+            title = L.pet_title(p)
+        else:
+            i = int(target[1:])
+            if i >= len(book):
+                await interaction.response.send_message('그 몽글이 기록을 찾을 수 없어요.', ephemeral=True)
+                return
+            sp, gr, dt, old, row = (tuple(book[i]) + (0,))[:5]
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            try:
+                row = await asyncio.to_thread(set_book_name, row, (owner, sp, gr, dt, old), new)
+            except Exception as e:
+                print(f'[pet] 도감 이름 저장 실패: {type(e).__name__} {e}')
+                await interaction.followup.send('시트 저장에 실패했어요. 잠시 후 다시 해주세요. (변경권은 그대로예요)', ephemeral=True)
+                return
+            book[i] = (sp, gr, dt, new, row)
+            L.rename_farm_key(p, L.farm_key(sp, gr, old), L.farm_key(sp, gr, new), book)
+            self.farm_dirty.add(owner)
+            title = f"{L.GRADE_KO.get(gr, gr)} {L.SPECIES.get(sp, sp)}·{new}"
+        p['rename_cnt'] -= 1
+        self.touch(owner)
+        text = f"✏️ 이제 **{title}**예요! (남은 이름 변경권 {p['rename_cnt']}장)"
+        if interaction.response.is_done():
+            await interaction.followup.send(text, ephemeral=True)
+        else:
+            await interaction.response.send_message(text, ephemeral=True)
+        await self.log(p, f'✏️ 이름을 지어줬어요! **{title}**')
 
     # ── /알지급 ──
     @app_commands.command(name='알지급', description='(길마/서마) 알이 없는 길드원에게 마커농장 알 카드 지급')

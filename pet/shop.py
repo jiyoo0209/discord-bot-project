@@ -1,7 +1,7 @@
 '''
 * 마커 몽글이 — 🛒 상점 (몽글 포인트로 구매) · Components V2 (상자 안에 줄마다 버튼)
 *   /상점설치 : (길마/서마) 지금 채널에 ① 몽글이 상점 ② 카드 배경 상점 메시지를 올림 — 재시작해도 버튼 유지
-*   ① 🍚 밥 · 🍖 특식 (내 펫 먹이 칸으로) · ✏️ 이름 변경권 (지금 펫에 「종·이름」) · 🪙 내 포인트
+*   ① 🍚 밥 · 🍖 특식 (내 펫 먹이 칸으로) · ✏️ 이름 변경권 (사서 모아둠 → 카드 버튼으로 사용) · 🪙 내 포인트
 *   ② 배경 그림 모음 + 배경마다 [👀 내 카드로 보기] → 내 카드 미리보기(나만 보임) → [🛒 사고 바로 적용]
 *      산 배경은 영구 소장 · 바꿔 끼기는 펫 카드의 [🎨 배경] 버튼 (pet.py → bg_picker)
 *   가격·포인트는 pet/logic.py (POINT · PRICE · BACKGROUNDS), 배경 그림은 pet/backgrounds/{키}.jpg
@@ -70,7 +70,7 @@ class ShopView(discord.ui.LayoutView):
             discord.ui.Separator(),
             row(f"🍚 **밥** · **{L.PRICE['rice']}P**\n-# 경험치 +{L.EXP['rice']} · 최대 {L.STOCK_MAX['rice']}개 보관", 'rice', '구매', '🍚'),
             row(f"🍖 **특식** · **{L.PRICE['special']}P**\n-# 경험치 +{L.EXP['special']} · 정성 점수 UP · 최대 {L.STOCK_MAX['special']}개 보관", 'special', '구매', '🍖'),
-            row(f"✏️ **이름 변경권** · **{L.PRICE['rename']}P**\n-# 지금 키우는 펫에게 이름을! (예: 닥스훈트·태태) · 새 알을 받으면 비워져요", 'rename', '구매', '✏️'),
+            row(f"✏️ **이름 변경권** · **{L.PRICE['rename']}P**\n-# 지금 키우는 몽글이나 다 키운 몽글이에게 이름을! (예: 닥스훈트·태태) · 몽글이 카드의 [✏️] 버튼으로 사용", 'rename', '구매', '✏️'),
             discord.ui.Separator(),
             row(f"🪙 **포인트 모으기**\n-# 그날 첫 길퀘 체크 {L.POINT['check']}P · 점령 참여 {L.POINT['capture']}P · "
                 f"통화 {L.PLAY_MIN}분마다 {L.POINT['voice']}P (깐부와 함께면 {L.PLAY_MIN // L.BUDDY_BOOST}분 · 하루 {L.PLAY_DAY_MAX}번) · "
@@ -125,51 +125,25 @@ async def _me(interaction):
              f"🍚 밥 {p['rice']} / {L.STOCK_MAX['rice']} · 🍖 특식 {p['special']} / {L.STOCK_MAX['special']}",
              f"✅ 오늘 길퀘 체크 포인트: {'받음' if p['rice_date'] == today else '아직'}",
              f"🎧 오늘 통화 포인트: {voice} / {L.PLAY_DAY_MAX}번",
-             f"✏️ 펫 이름: {p['pet_name'] or '없음'}",
+             f"✏️ 펫 이름: {p['pet_name'] or '없음'} · 이름 변경권 {p['rename_cnt']}장",
              f"🖼️ 배경: {L.bg_name(p['bg'])}" + (f"\n-# 가진 배경: {', '.join(own)}" if own else '')]
     await interaction.response.send_message('\n'.join(lines), ephemeral=True)
 
 
-# ── 이름 변경권 ──
-class NameModal(discord.ui.Modal, title='✏️ 펫 이름 짓기'):
-    def __init__(self, current):
-        super().__init__()
-        self.name = discord.ui.TextInput(label=f"이름 ({L.NAME_MAX}글자까지) · {L.PRICE['rename']}P",
-                                         default=current or None, max_length=L.NAME_MAX, required=True)
-        self.add_item(self.name)
-
-    async def on_submit(self, interaction):
-        pc, p = await _mine(interaction)
-        if not p:
-            return
-        name, err = L.check_name(self.name.value)
-        if not err and p['stage'] < 2:
-            err = '알이 깨진 뒤에 이름을 지을 수 있어요!'
-        if not err and p['point'] < L.PRICE['rename']:
-            err = _short(p).format(L.PRICE['rename'])
-        if err:
-            await interaction.response.send_message(err, ephemeral=True)
-            return
-        p['point'] -= L.PRICE['rename']
-        p['pet_name'] = name
-        pc.touch(p['user_name'])
-        title = L.pet_title(p)
-        await interaction.response.send_message(f"✏️ 이제 **{title}**예요! (-{L.PRICE['rename']}P · 남은 포인트 {p['point']}P)\n"
-                                                f"-# 새 알을 받으면 이름은 다시 비어요", ephemeral=True)
-        await pc.log(p, f"✏️ 이름이 생겼어요! 오늘부터 **{title}**")
-
-
+# ── 이름 변경권 (사서 모아두기 → 몽글이 카드의 [✏️ 이름 변경권] 버튼으로 사용) ──
 async def _rename(interaction):
     pc, p = await _mine(interaction)
     if not p:
         return
-    if p['stage'] < 2:
-        await interaction.response.send_message('알이 깨진 뒤(2단계부터) 이름을 지을 수 있어요!', ephemeral=True)
-        return
     if p['point'] < L.PRICE['rename']:
         await interaction.response.send_message(_short(p).format(L.PRICE['rename']), ephemeral=True)
         return
-    await interaction.response.send_modal(NameModal(p['pet_name']))
+    p['point'] -= L.PRICE['rename']
+    p['rename_cnt'] += 1
+    pc.touch(p['user_name'])
+    await interaction.response.send_message(
+        f"✏️ 이름 변경권 1장을 샀어요! (-{L.PRICE['rename']}P · 남은 포인트 {p['point']}P · 변경권 {p['rename_cnt']}장)\n"
+        f"-# 몽글이 카드의 [✏️ 이름 변경권] 버튼으로 지금 키우는 몽글이나 다 키운 몽글이에게 쓸 수 있어요", ephemeral=True)
 
 
 # ── 카드 배경: 미리보기 → 사기 ──
