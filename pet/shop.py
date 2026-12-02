@@ -69,7 +69,7 @@ class ShopView(discord.ui.LayoutView):
             TD('### 🛒 몽글이 상점\n-# 길드 활동으로 모은 🪙 몽글 포인트로 사요 · 1P = 경험치 1 · 누르면 나만 보이게 처리돼요'),
             discord.ui.Separator(),
             row(f"🍚 **밥** · **{L.PRICE['rice']}P**\n-# 경험치 +{L.EXP['rice']} · 최대 {L.STOCK_MAX['rice']}개 보관", 'rice', '구매', '🍚'),
-            row(f"🍖 **특식** · **{L.PRICE['special']}P**\n-# 경험치 +{L.EXP['special']} · 정성 점수 UP · 최대 {L.STOCK_MAX['special']}개 보관", 'special', '구매', '🍖'),
+            row(f"🍖 **특식** · **{L.PRICE['special']}P**\n-# 경험치 +{L.EXP['special']} · 최대 {L.STOCK_MAX['special']}개 보관", 'special', '구매', '🍖'),
             row(f"✏️ **이름 변경권** · **{L.PRICE['rename']}P**\n-# 지금 키우는 몽글이나 다 키운 몽글이에게 이름을! (예: 닥스훈트·태태) · 몽글이 카드의 [✏️] 버튼으로 사용", 'rename', '구매', '✏️'),
             discord.ui.Separator(),
             row(f"🪙 **포인트 모으기**\n-# 그날 첫 길퀘 체크 {L.POINT['check']}P · 점령 참여 {L.POINT['capture']}P · "

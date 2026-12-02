@@ -19,12 +19,11 @@ SPECIES = {   # 키: 그림 파일 앞부분 (pet/images/{키}_2.png …)
 GRADES = ['common', 'rare', 'unique', 'legendary', 'prestige', 'mythology']   # 낮음 → 높음
 GRADE_KO = {'common': '일반', 'rare': '레어', 'unique': '유니크',
             'legendary': '레전더리', 'prestige': '프레스티지', 'mythology': '미솔로지'}
-PROB_BASE = [45, 28, 15, 7, 4, 1]     # 기본 확률 (%)
-PROB_MAX = [30, 30, 20, 11, 6, 3]     # 정성 점수 100% 일 때
+PROB_BASE = [45, 28, 15, 7, 4, 1]     # 등급 확률 (%) — 모두 같음 (정성 점수 없음)
 PITY_COMMON = 3                       # 일반 연속 N번 → 다음은 레어 이상
 PITY_LEGEND = 10                      # N마리 동안 레전더리 이상 없음 → 다음은 레전더리 이상
 
-# ── ✦ 히든펫 ── 알을 받을 때 HIDDEN_RATE% 확률. 4단계는 6등급 대신 모습 3가지 (천장·정성 점수와 무관)
+# ── ✦ 히든펫 ── 알을 받을 때 HIDDEN_RATE% 확률. 4단계는 6등급 대신 모습 3가지 (천장과 무관)
 HIDDEN = 'hiddenfox'
 HIDDEN_RATE = 3                       # %
 HIDDEN_GRADES = ['h1', 'h2', 'h3']    # 그림: hiddenfox_h1.png (리본) · _h2 (한복) · _h3 (사람 모습)
@@ -57,7 +56,7 @@ FOOD_KO = {'rice': '🍚 밥', 'special': '🍖 특식'}
 
 # ── 🪙 몽글 포인트 · 상점 ── 1P = 경험치 1 (밥 10P = +10, 특식 30P = +30)
 POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
-         'capture': 30,               # 점령 참여
+         'capture': 50,               # 점령 참여 (일주일에 1번이라 혜택으로 크게)
          'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
          'event': 10,                 # 깜짝 이벤트 당첨
          'like': 2}                   # 몽글이 농장 좋아요 1번마다 (농장마다 하루 1번)
@@ -203,17 +202,8 @@ def given_today(p, today):
     return [x for x in str(p['given_list']).split(',') if x]
 
 
-def quality(p, today):
-    '''정성 점수 0~1 — 씻긴 날 비율 40% + 받은 간식 35% + 특식 25%'''
-    alive = max(1, _days(p['egg_date'], today) + 1)
-    return round(0.40 * min(1, p['q_wash'] / alive)
-                 + 0.35 * min(1, p['q_snack'] / 9)
-                 + 0.25 * min(1, p['q_special'] / 1), 3)
-
-
 def grade_probs(p, today):
-    q = quality(p, today)
-    probs = [b + (m - b) * q for b, m in zip(PROB_BASE, PROB_MAX)]
+    probs = list(PROB_BASE)
     if p['since_legend'] >= PITY_LEGEND:
         probs = [0, 0, 0] + probs[3:]
     elif p['common_streak'] >= PITY_COMMON:
