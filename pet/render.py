@@ -371,10 +371,6 @@ def render_farm(name, lineup, book_n=0, kinds=0, bg=''):
     placed = sorted(zip(FARM_SLOTS, lineup[:len(FARM_SLOTS)]), key=lambda t: t[0][1])   # 뒤 → 앞 순서로 그림
     lf = _font(_FONT_BOLD, 20)
     for (cx, cy, size), (sp, gr, nm) in placed:
-        sh = Image.new('RGBA', (int(size * .8), size // 5), (0, 0, 0, 0))
-        ImageDraw.Draw(sh).ellipse([0, 0, sh.width - 1, sh.height - 1], fill=(40, 90, 30, 85))
-        sh = sh.filter(ImageFilter.GaussianBlur(5))
-        img.paste(sh, (int(cx - sh.width / 2), int(cy - sh.height / 2)), sh)
         if L.is_top(gr):
             _glow(img, cx, cy - size * 0.45, size * 0.45, GRADE_COLOR[gr], 80, 18)
         pic = _img.__wrapped__(f'{sp}_{gr}', size)
