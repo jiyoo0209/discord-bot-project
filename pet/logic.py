@@ -62,7 +62,7 @@ POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
          'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
          'event': 10,                 # 깜짝 이벤트 당첨
          'like': 2}                   # 몽글이 농장 좋아요 1번마다 (농장마다 하루 1번)
-PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120, 'luck': 80, 'sp_charm': 80}
+PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120, 'luck': 80, 'sp_charm': 80, 'farm_bg': 150}
 NAME_MAX = 6                          # 펫 이름 최대 글자 수
 # 카드 배경 — 그림 pet/backgrounds/{키}.jpg (1200×520) · 색 테마는 pet/render.py THEMES. 여기 적힌 순서대로 상점에 나옴
 BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
@@ -73,6 +73,28 @@ BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
     'aurora': ('❄️', '겨울 오로라', '눈 덮인 호수 위 춤추는 오로라'),
     'ocean': ('🫧', '바닷속', '햇빛이 일렁이는 산호초 바다'),
 }
+
+
+# 농장 배경 — 그림 pet/farm_bgs/{키}.jpg (1600×900). 기본은 pet/images/farm_bg.jpg (봄 피크닉)
+FARM_BGS = {
+    'autumn': ('🍁', '가을 수확 농장', '노을빛 들판과 단풍 · 호박 바구니'),
+    'winter': ('❄️', '오로라 설원 농장', '눈 덮인 들판 위 오로라 · 반짝이는 수정'),
+    'lavender': ('🌸', '라벤더 꽃밭 농장', '분홍 · 보라 꽃이 가득한 들판'),
+    'sky': ('🌈', '하늘섬 농장', '구름 위 떠 있는 섬 · 무지개와 하늘 성'),
+    'star': ('🌌', '별빛 천문대 농장', '은하수 아래 별빛 정원과 천문대'),
+    'sea': ('🐚', '바닷속 산호 농장', '햇빛 일렁이는 산호 정원 · 진주 조개'),
+}
+
+
+def farm_bg_name(key):
+    if not key:
+        return '🌼 기본 농장'
+    e, n, _ = FARM_BGS.get(key, ('🏡', key, ''))
+    return f'{e} {n}'
+
+
+def owned_farm_bg(p):
+    return [x for x in str(p['farm_bg_own']).split(',') if x]
 
 
 def bg_name(key):
@@ -88,7 +110,7 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
           'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own',
-          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm']
+          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own']
 INT_FIELDS = {'bonus_upto', 'point', 'likes', 'rename_cnt', 'luck', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
@@ -117,7 +139,7 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     p = normalize({'user_name': name, 'discord_id': discord_id})
     p.update(species='', stage=1, egg_date=today, last_care=today)
     if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·이름 변경권·천장 기록은 이어감
-        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]

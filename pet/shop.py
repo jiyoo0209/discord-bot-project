@@ -16,7 +16,7 @@ from discord.ext import commands
 from roleSetting.roleSetting import has_role
 from pet import logic as L
 from pet import pet as P
-from pet.render import render_card, bg_path, img_name
+from pet.render import render_card, bg_path, img_name, farm_bg_path
 from util.memory import run_heavy
 
 SHOP_COLOR = 0x3fb8f3
@@ -54,6 +54,8 @@ class Btn(discord.ui.Button):
         kind, _, arg = self.custom_id.partition(':')
         if kind == 'bgshop':
             await _bg_preview(interaction, arg)
+        elif kind == 'farmshop':
+            await _farm_preview(interaction, arg)
         else:
             await ACTIONS[arg](interaction)
 
@@ -103,6 +105,73 @@ class BgShopView(discord.ui.LayoutView):
 
 def bg_files():
     return [discord.File(bg_path(k), filename=f'bg_{k}.jpg') for k, *_ in _bg_list()[:10]]
+
+
+# ── ③ 농장 배경 상점 ──
+FARM_COLOR = 0x7bc96f
+
+
+def _farm_list():
+    return [(k, *v) for k, v in L.FARM_BGS.items() if farm_bg_path(k)]
+
+
+class FarmShopView(discord.ui.LayoutView):
+    def __init__(self):
+        super().__init__(timeout=None)
+        TD = discord.ui.TextDisplay
+        bgs = _farm_list()
+        items = [TD(f"### 🏡 농장 배경 상점\n몽글이 농장을 꾸며요! 한 장에 🪙 **{L.PRICE['farm_bg']}P** · 한 번 사면 계속 가지고 있어요\n"
+                    f"-# 산 배경은 농장 밑 [🎨 농장 배경] 버튼으로 바꿔 껴요 · 기본 농장(봄 피크닉)은 언제든 무료")]
+        if bgs:
+            items += [discord.ui.Separator(),
+                      discord.ui.MediaGallery(*[discord.MediaGalleryItem(f'attachment://farm_{k}.jpg') for k, *_ in bgs[:10]]),
+                      discord.ui.Separator()]
+            items += [discord.ui.Section(TD(f"{e} **{n}** · {L.PRICE['farm_bg']}P\n-# {d}"),
+                                         accessory=Btn(f'farmshop:{k}', '내 농장으로 보기', '👀')) for k, e, n, d in bgs[:9]]
+        else:
+            items.append(TD('-# 농장 배경은 곧 들어와요!'))
+        self.add_item(discord.ui.Container(*items, accent_colour=FARM_COLOR))
+
+
+def farm_files():
+    return [discord.File(farm_bg_path(k), filename=f'farm_{k}.jpg') for k, *_ in _farm_list()[:10]]
+
+
+async def _farm_preview(interaction, key):
+    pc, p = await _mine(interaction)
+    if not p:
+        return
+    if key not in L.FARM_BGS or not farm_bg_path(key):
+        await interaction.response.send_message('지금은 살 수 없는 농장 배경이에요.', ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    data = await pc.farm_png(p['user_name'], key)
+    own, on = key in L.owned_farm_bg(p), p['farm_bg'] == key
+    text = f"{L.farm_bg_name(key)} · 내 농장에 입혀봤어요! " + ('(지금 적용 중)' if on else '(보유 중)' if own else f"(보유 {p['point']}P)")
+    v = discord.ui.View(timeout=300)
+    if not on:
+        b = discord.ui.Button(label='적용하기' if own else f"사고 바로 적용 ({L.PRICE['farm_bg']}P)",
+                              emoji='✅' if own else '🛒', style=discord.ButtonStyle.success)
+
+        async def go(i):
+            pc2, p2 = await _mine(i)
+            if not p2:
+                return
+            have = L.owned_farm_bg(p2)
+            if key not in have:
+                if p2['point'] < L.PRICE['farm_bg']:
+                    await i.response.send_message(_short(p2).format(L.PRICE['farm_bg']), ephemeral=True)
+                    return
+                p2['point'] -= L.PRICE['farm_bg']
+                p2['farm_bg_own'] = ','.join(have + [key])
+                await pc2.log(p2, f'🏡 새 농장 배경 **{L.farm_bg_name(key)}**을 샀어요!')
+            p2['farm_bg'] = key
+            pc2.touch(p2['user_name'])
+            pc2.farm_dirty.add(p2['user_name'])
+            await i.response.send_message(f"✅ 농장 배경을 **{L.farm_bg_name(key)}**으로 바꿨어요! (보유 {p2['point']}P)", ephemeral=True)
+        b.callback = go
+        v.add_item(b)
+    await interaction.followup.send(text, file=discord.File(io.BytesIO(data), filename='farm_preview.jpg'), view=v, ephemeral=True)
 
 
 # ── 밥 · 특식 ──
@@ -263,8 +332,9 @@ class Shop(commands.Cog):
     async def cog_load(self):
         self.bot.add_view(ShopView())
         self.bot.add_view(BgShopView())
+        self.bot.add_view(FarmShopView())
 
-    @app_commands.command(name='상점설치', description='(길마/서마) 지금 채널에 몽글이 상점 + 카드 배경 상점을 올림')
+    @app_commands.command(name='상점설치', description='(길마/서마) 지금 채널에 몽글이 상점 + 카드 배경 + 농장 배경 상점을 올림')
     @app_commands.guild_only()
     async def install(self, interaction: discord.Interaction):
         if not (has_role(interaction, '길마') or has_role(interaction, '서마')):
@@ -273,7 +343,8 @@ class Shop(commands.Cog):
         await interaction.response.defer(ephemeral=True, thinking=True)
         await interaction.channel.send(view=ShopView())
         await interaction.channel.send(view=BgShopView(), files=bg_files())
-        await interaction.followup.send('🛒 상점과 🖼️ 카드 배경 상점을 올렸어요!', ephemeral=True)
+        await interaction.channel.send(view=FarmShopView(), files=farm_files())
+        await interaction.followup.send('🛒 상점 · 🖼️ 카드 배경 상점 · 🏡 농장 배경 상점을 올렸어요!', ephemeral=True)
 
 
 async def setup(bot):

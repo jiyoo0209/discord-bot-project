@@ -104,11 +104,23 @@ class FarmPlace(discord.ui.Button):
         await _cog.on_place(interaction)
 
 
+class FarmBg(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label='농장 배경', emoji='🎨', style=discord.ButtonStyle.secondary, custom_id='farm:bg')
+
+    async def callback(self, interaction: discord.Interaction):
+        if _cog is None:
+            await interaction.response.send_message('잠시 후 다시 눌러주세요.', ephemeral=True)
+            return
+        await _cog.on_farm_bg(interaction)
+
+
 class FarmView(discord.ui.View):
     def __init__(self, likes=0):
         super().__init__(timeout=None)
         self.add_item(FarmLike(likes))
         self.add_item(FarmPlace())
+        self.add_item(FarmBg())
 
 
 class NameModal(discord.ui.Modal, title='✏️ 몽글이 이름 짓기'):
@@ -299,10 +311,40 @@ class Pet(commands.Cog):
                 except Exception as e:
                     print(f'[pet] 좋아요 갱신 실패({name}): {type(e).__name__} {e}')
 
-    async def farm_png(self, name):
+    async def farm_png(self, name, bg=None):
         book = list(self.book.get(name, []))
         lineup = L.farm_lineup(self.pets[name], book)
-        return await run_heavy(render_farm, name, lineup, len(book), len({(b[0], b[1]) for b in book}))
+        return await run_heavy(render_farm, name, lineup, len(book), len({(b[0], b[1]) for b in book}),
+                               self.pets[name]['farm_bg'] if bg is None else bg)
+
+    async def on_farm_bg(self, interaction: discord.Interaction):
+        '''농장 밑 [🎨 농장 배경] — 주인만, 가진 농장 배경 중에서 바꿔 끼기'''
+        name = self.by_farm.get(interaction.message.id)
+        p = self.pets.get(name) if name else None
+        if not p:
+            await interaction.response.send_message('이 농장 정보를 찾을 수 없어요.', ephemeral=True)
+            return
+        if str(p['discord_id']) != str(interaction.user.id):
+            await interaction.response.send_message(f'{name}님의 농장이에요. 주인만 배경을 바꿀 수 있어요!', ephemeral=True)
+            return
+        own = [k for k in L.owned_farm_bg(p) if k in L.FARM_BGS]
+        opts = [discord.SelectOption(label='기본 농장', value='-', emoji='🌼', description='봄 피크닉 (무료)', default=not p['farm_bg'])]
+        for k in own[:24]:
+            e, n, _ = L.FARM_BGS[k]
+            opts.append(discord.SelectOption(label=n, value=k, emoji=e, default=p['farm_bg'] == k))
+        sel = discord.ui.Select(placeholder='바꿔 낄 농장 배경을 골라주세요', options=opts)
+
+        async def pick(i):
+            key = '' if sel.values[0] == '-' else sel.values[0]
+            p['farm_bg'] = key
+            self.touch(name, card=False)
+            self.farm_dirty.add(name)
+            await i.response.send_message(f'✅ 농장 배경을 **{L.farm_bg_name(key)}**으로 바꿨어요! 몇 초 뒤 농장이 새로 그려져요', ephemeral=True)
+        sel.callback = pick
+        v = discord.ui.View(timeout=300)
+        v.add_item(sel)
+        tip = '' if own else '\n-# 아직 산 농장 배경이 없어요. 🏡 농장 배경 상점에서 구경해 보세요!'
+        await interaction.response.send_message(f'🎨 농장 배경 바꾸기 · 지금: {L.farm_bg_name(p["farm_bg"])}{tip}', view=v, ephemeral=True)
 
     async def on_place(self, interaction: discord.Interaction):
         '''[🐾 몽글이 배치] — 농장 주인만. 다 키운 몽글이 중 최대 10마리 고르기 (나만 보임)'''

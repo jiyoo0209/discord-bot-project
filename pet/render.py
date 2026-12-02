@@ -338,11 +338,16 @@ FARM_SLOTS = [(727, 782, 210), (373, 728, 195), (1100, 662, 188), (833, 572, 172
               (191, 574, 168), (1263, 486, 152), (986, 452, 146), (689, 452, 146), (416, 462, 146)]
 
 
+def farm_bg_path(key):
+    p = os.path.join(os.path.dirname(__file__), 'farm_bgs', f'{key}.jpg')
+    return p if key and os.path.exists(p) else None
+
+
 @heavy
-def render_farm(name, lineup, book_n=0, kinds=0):
-    '''몽글이 농장 — lineup: [(species, grade, pet_name)] 최대 10마리 (logic.farm_lineup)'''
-    path = next((x for x in (os.path.join(_DIR, 'farm_bg.jpg'), os.path.join(_DIR, 'farm_bg.png')) if os.path.exists(x)),
-                bg_path('meadow'))
+def render_farm(name, lineup, book_n=0, kinds=0, bg=''):
+    '''몽글이 농장 — lineup: [(species, grade, pet_name)] 최대 10마리 (logic.farm_lineup) · bg: 농장 배경 키'''
+    path = farm_bg_path(bg) or next((x for x in (os.path.join(_DIR, 'farm_bg.jpg'), os.path.join(_DIR, 'farm_bg.png'))
+                                     if os.path.exists(x)), bg_path('meadow'))
     with Image.open(path) as im:
         im = im.convert('RGB')
         r = max(FW / im.width, FH / im.height)
