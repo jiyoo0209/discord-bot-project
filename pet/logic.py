@@ -20,8 +20,8 @@ GRADES = ['common', 'rare', 'unique', 'legendary', 'prestige', 'mythology']   # 
 GRADE_KO = {'common': '일반', 'rare': '레어', 'unique': '유니크',
             'legendary': '레전더리', 'prestige': '프레스티지', 'mythology': '미솔로지'}
 PROB_BASE = [45, 28, 15, 7, 4, 1]     # 등급 확률 (%) — 모두 같음
-PROB_LUCK = [30, 30, 20, 11, 6, 3]    # 🍀 행운 부적을 가진 채로 다 자라면 (레전더리 이상 12% → 20%)
-SPECIES_CHARM = 50                    # 🔮 종류 부적: 알이 깨질 때 고른 종이 나올 확률 (%) — 히든 3% 는 그대로
+PROB_LUCK = [30, 30, 20, 11, 6, 3]    # 🧪 행운 포션을 가진 채로 다 자라면 (레전더리 이상 12% → 20%)
+SPECIES_CHARM = 50                    # ⚗️ 종류 포션: 알이 깨질 때 고른 종이 나올 확률 (%) — 히든 3% 는 그대로
 PITY_COMMON = 3                       # 일반 연속 N번 → 다음은 레어 이상
 PITY_LEGEND = 10                      # N마리 동안 레전더리 이상 없음 → 다음은 레전더리 이상
 
@@ -126,7 +126,7 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
 
 def roll_species(rnd=random, pick=''):
     '''알이 깨질 때(2단계) 종 결정 — 히든 HIDDEN_RATE%, 나머지는 일반 종이 똑같이.
-    pick(🔮 종류 부적)이 있으면 히든이 아닐 때 SPECIES_CHARM% 로 그 종, 아니면 나머지 종 중에서'''
+    pick(⚗️ 종류 포션)이 있으면 히든이 아닐 때 SPECIES_CHARM% 로 그 종, 아니면 나머지 종 중에서'''
     if rnd.random() * 100 < HIDDEN_RATE:
         return HIDDEN
     if pick in NORMAL_SPECIES:
@@ -174,13 +174,13 @@ def check_name(text):
 
 
 def buy_charm(p, item, pick=''):
-    '''🍀 행운 부적(luck) / 🔮 종류 부적(sp_charm, pick=종 키) → (성공, 문구)'''
+    '''🧪 행운 포션(luck) / ⚗️ 종류 포션(sp_charm, pick=종 키) → (성공, 문구)'''
     cost = PRICE[item]
     if item == 'luck' and p['luck']:
-        return False, '🍀 행운 부적을 이미 가지고 있어요. 몽글이가 다 자랄 때 쓰여요!'
+        return False, '🧪 행운 포션을 이미 가지고 있어요. 몽글이가 다 자랄 때 쓰여요!'
     if item == 'sp_charm':
         if p['sp_charm']:
-            return False, f"🔮 {SPECIES.get(p['sp_charm'], '')} 부적을 이미 가지고 있어요. 다음에 알이 깨질 때 쓰여요!"
+            return False, f"⚗️ {SPECIES.get(p['sp_charm'], '')} 포션을 이미 가지고 있어요. 다음에 알이 깨질 때 쓰여요!"
         if pick not in NORMAL_SPECIES:
             return False, '종류를 골라주세요.'
     if p['point'] < cost:
@@ -189,19 +189,19 @@ def buy_charm(p, item, pick=''):
     if item == 'luck':
         p['luck'] = 1
         when = '지금 키우는 몽글이가 다 자랄 때' if p['stage'] < 4 else '다음 몽글이가 다 자랄 때'
-        return True, f"🍀 행운 부적을 샀어요! {when} 레전더리 이상 확률이 12% → 20%로 올라가요 (-{cost}P · 남은 {p['point']}P)"
+        return True, f"🧪 행운 포션을 샀어요! {when} 레전더리 이상 확률이 12% → 20%로 올라가요 (-{cost}P · 남은 {p['point']}P)"
     p['sp_charm'] = pick
     when = '지금 알이 깨질 때' if p['stage'] == 1 else '다음 알이 깨질 때'
-    return True, (f"🔮 {SPECIES[pick]} 부적을 샀어요! {when} {SPECIES[pick]} 확률이 약 {SPECIES_CHARM}%로 올라가요 "
+    return True, (f"⚗️ {SPECIES[pick]} 포션을 샀어요! {when} {SPECIES[pick]} 확률이 약 {SPECIES_CHARM}%로 올라가요 "
                   f"(-{cost}P · 남은 {p['point']}P)")
 
 
 def charm_text(p):
     out = []
     if p['luck']:
-        out.append('행운 부적')
+        out.append('행운 포션')
     if p['sp_charm']:
-        out.append(f"{SPECIES.get(p['sp_charm'], '')} 부적")
+        out.append(f"{SPECIES.get(p['sp_charm'], '')} 포션")
     return ' · '.join(out)
 
 
@@ -260,7 +260,7 @@ def roll_grade(p, today, rnd=random):
         p['total_raised'] += 1
         return grade
     grade = rnd.choices(GRADES, weights=grade_probs(p, today))[0]
-    if p['luck']:                                       # 🍀 행운 부적은 다 자랄 때 사라짐 (히든이면 다음 몽글이로)
+    if p['luck']:                                       # 🧪 행운 포션은 다 자랄 때 사라짐 (히든이면 다음 몽글이로)
         p['luck'] = 0
         p['_luck_used'] = True
     p['grade'] = grade
@@ -282,7 +282,7 @@ def add_exp(p, amount, today, rnd=random):
         if p['stage'] == 2 and not p['species']:
             pick = p['sp_charm']
             p['species'] = roll_species(rnd, pick)
-            if pick:                                    # 🔮 종류 부적은 알이 깨질 때 사라짐
+            if pick:                                    # ⚗️ 종류 포션은 알이 깨질 때 사라짐
                 p['sp_charm'] = ''
                 p['_sp_charm_used'] = (pick, p['species'] == pick)
         events.append(('stage', p['stage']))
