@@ -4,6 +4,7 @@
 *   점수: 다 키운 몽글이마다 등급 점수 (logic.RANK_PTS) — 같은 펫을 여러 번 키우면 모두 더함
 *   갱신: 몽글이가 다 자랄 때·이름을 바꿀 때 (마지막 요청 후 DEBOUNCE 초 뒤 한 번) · [🔄] 길마/서마 즉시 갱신
 *   /몽글랭킹설치 : (길마/서마) 랭킹 채널에 새로 올림 (이전 메시지는 삭제)
+*   재시작 때: 설정의 메시지 ID → 없으면 채널에서 봇이 올린 monggle_rank.png 를 찾아 수정 (중복은 지움)
 '''
 import io
 import os
@@ -28,6 +29,7 @@ from pet.render import _img, GRADE_COLOR, _png
 RANK_CHANNEL_ID = 1577518758866587648
 TOP = 10
 DEBOUNCE = 10
+FILE = 'monggle_rank.png'
 W = 1200
 _cog = None
 MEDAL = [(255, 210, 120), (223, 230, 243), (233, 168, 122)]
@@ -227,18 +229,41 @@ class MonggleRank(commands.Cog):
                 return
             try:
                 png = await self._png()
-                mid = get_setting(ch.guild.id, '_mrank_msg')
-                if mid:
-                    try:
-                        await ch.get_partial_message(int(mid)).edit(
-                            attachments=[discord.File(io.BytesIO(png), filename='monggle_rank.png')], view=RankView())
-                        return
-                    except discord.NotFound:
-                        pass
-                msg = await ch.send(file=discord.File(io.BytesIO(png), filename='monggle_rank.png'), view=RankView())
+                msg = await self._find(ch)
+                if msg:
+                    await msg.edit(attachments=[discord.File(io.BytesIO(png), filename=FILE)], view=RankView())
+                    return
+                msg = await ch.send(file=discord.File(io.BytesIO(png), filename=FILE), view=RankView())
                 set_setting(ch.guild.id, '_mrank_msg', msg.id)
             except Exception as e:
                 print(f'[rank] 몽글이 랭킹 갱신 실패: {type(e).__name__} {e}')
+
+    async def _find(self, ch):
+        '''걸어둔 랭킹 메시지 — 설정의 ID → 없거나 못 찾으면 채널에서 봇이 올린 monggle_rank.png 를 찾음
+        (배포 때 설정 파일이 덮어써져도 새로 올리지 않게). 여러 개면 가장 최근 것만 남기고 지움'''
+        mid = get_setting(ch.guild.id, '_mrank_msg')
+        if mid:
+            try:
+                return await ch.fetch_message(int(mid))
+            except (discord.NotFound, ValueError):
+                pass
+        found = []
+        try:
+            async for m in ch.history(limit=50):
+                if m.author.id == ch.guild.me.id and any(a.filename == FILE for a in m.attachments):
+                    found.append(m)
+        except Exception as e:
+            print(f'[rank] 랭킹 메시지 찾기 실패: {type(e).__name__} {e}')
+            return None
+        if not found:
+            return None
+        for old in found[1:]:                  # 재시작 때 중복으로 올라간 것 정리
+            try:
+                await old.delete()
+            except Exception:
+                pass
+        set_setting(ch.guild.id, '_mrank_msg', found[0].id)
+        return found[0]
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -260,10 +285,10 @@ class MonggleRank(commands.Cog):
             await interaction.response.send_message('몽글이랭킹 채널을 찾을 수 없어요.', ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        mid = get_setting(interaction.guild.id, '_mrank_msg')
-        if mid:
+        old = await self._find(ch)
+        if old:
             try:
-                await ch.get_partial_message(int(mid)).delete()
+                await old.delete()
             except Exception:
                 pass
         set_setting(interaction.guild.id, '_mrank_msg', '')

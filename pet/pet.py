@@ -252,10 +252,18 @@ class Pet(commands.Cog):
                 print(f'[pet] 카드 갱신 실패({name}): {type(e).__name__} {e}')
 
     def farm_channel(self):
+        '''/농장설치 한 채널 — 설정이 없으면(배포로 설정 파일이 덮어써진 경우) 이름에 '몽글이농장'이 들어간 채널'''
         for g in self.bot.guilds:
             cid = get_setting(g.id, '_farm_ch')
-            if cid:
+            if cid and self.bot.get_channel(int(cid)):
                 return self.bot.get_channel(int(cid))
+            for ch in g.text_channels:
+                if '몽글이농장' in ch.name.replace(' ', ''):
+                    try:
+                        set_setting(g.id, '_farm_ch', ch.id)
+                    except Exception:
+                        pass
+                    return ch
         return None
 
     async def flush_farm(self):
@@ -768,7 +776,8 @@ class Pet(commands.Cog):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         ch = interaction.channel
-        moved = str(get_setting(interaction.guild.id, '_farm_ch') or '') != str(ch.id)
+        cur = self.farm_channel()
+        moved = cur is None or cur.id != ch.id
         set_setting(interaction.guild.id, '_farm_ch', ch.id)
         made, skipped = [], 0
         for name, p in list(self.pets.items()):
