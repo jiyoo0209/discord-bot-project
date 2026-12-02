@@ -417,8 +417,6 @@ class Pet(commands.Cog):
                         text = (f'🎧 깐부랑 같이 있어서 {mins}분만에 🪙 {pt}P를 얻었어요! ' if with_buddy
                                 else f'🎧 통화 {L.PLAY_MIN}분! 🪙 {pt}P를 얻었어요 ')
                         text += f'(오늘 {p["play_given"]} / {L.PLAY_DAY_MAX} · 보유 {p["point"]}P)'
-                        if p['play_given'] >= L.PLAY_DAY_MAX:
-                            text += '\n-# 오늘 통화 포인트를 다 모았어요!'
                         await self.log(p, text)
 
     # ── 오늘의 깐부 (비밀) ──
