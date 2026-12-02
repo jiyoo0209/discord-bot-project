@@ -62,7 +62,7 @@ POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
          'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
          'event': 10,                 # 깜짝 이벤트 당첨
          'like': 2}                   # 몽글이 농장 좋아요 1번마다 (농장마다 하루 1번)
-PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120, 'luck': 80, 'sp_charm': 50}
+PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120, 'luck': 80, 'sp_charm': 80}
 NAME_MAX = 6                          # 펫 이름 최대 글자 수
 # 카드 배경 — 그림 pet/backgrounds/{키}.jpg (1200×520) · 색 테마는 pet/render.py THEMES. 여기 적힌 순서대로 상점에 나옴
 BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
