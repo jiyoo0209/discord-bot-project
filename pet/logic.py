@@ -62,8 +62,22 @@ POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
          'event': 10}                 # 깜짝 이벤트 당첨
 PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120}
 NAME_MAX = 6                          # 펫 이름 최대 글자 수
-# 카드 배경 — pet/backgrounds/{키}.png (1200×520 권장). 여기 적힌 것만 상점에 나옴
-BACKGROUNDS = {}                      # 예: {'sakura': '벚꽃길', 'beach': '여름 바다'}
+# 카드 배경 — 그림 pet/backgrounds/{키}.jpg (1200×520) · 색 테마는 pet/render.py THEMES. 여기 적힌 순서대로 상점에 나옴
+BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
+    'meadow': ('🌼', '봄 들판 피크닉', '햇살 가득 초록 들판과 딸기 바구니'),
+    'sakura': ('🌸', '벚꽃 동산', '꽃잎 흩날리는 하늘 위 분홍 성'),
+    'autumn': ('🍁', '가을 노을', '호숫가 단풍과 따뜻한 등불'),
+    'night': ('🌙', '달빛 밤하늘', '보름달과 별똥별이 쏟아지는 밤'),
+    'aurora': ('❄️', '겨울 오로라', '눈 덮인 호수 위 춤추는 오로라'),
+    'ocean': ('🫧', '바닷속', '햇빛이 일렁이는 산호초 바다'),
+}
+
+
+def bg_name(key):
+    if not key:
+        return '기본 밤하늘'
+    e, n, _ = BACKGROUNDS.get(key, ('🖼️', key, ''))
+    return f'{e} {n}'
 
 FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'rice', 'special', 'play',

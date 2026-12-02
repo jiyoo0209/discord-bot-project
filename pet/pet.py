@@ -2,7 +2,7 @@
 * 마커 몽글이 (마커농장) — 길드원마다 펫 카드 1장 + 버튼 + 펫별 일지 스레드
 *   /알지급 : (길마/서마) 길드원 목록에서 아직 알이 없는 멤버에게 알 카드를 농장 채널에 순서대로 올림
 *   버튼   : [🍚 밥] [🍖 특식] [🫧 씻기기] (주인만) · [🍪 간식 주기] (다른 길드원, 하루 3번) · [📖 도감]
-*            다 자라면 바로 [🥚 새 알 받기]
+*            [🎨 배경] (주인만, 상점에서 산 배경 바꿔 끼기) · 다 자라면 바로 [🥚 새 알 받기]
 *   포인트 : 길퀘 첫 체크 10P · 점령 30P · 통화 30분 4P(하루 12번) · 깜짝 이벤트 10P · 축하 선물
 *            → 🛒 상점(pet/shop.py)에서 밥·특식·이름 변경권·카드 배경을 삼
 *   기록   : 시트 pet / pet_book 탭 (자동 생성). 로그는 각 펫 메시지의 스레드에만 쌓임
@@ -62,6 +62,7 @@ class PetView(discord.ui.View):
             self.add_item(PetButton('newegg', '새 알 받기', '🥚', discord.ButtonStyle.success,
                                     disabled=not L.can_new_egg(p, today), row=0))
             self.add_item(PetButton('book', '도감', '📖', discord.ButtonStyle.primary, row=0))
+            self.add_item(PetButton('bg', '배경', '🎨', row=0))
             return
         n = (lambda k: p[k]) if p is not None else (lambda k: 1)
         wash_ok = True if p is None else L.can_wash(p, today)
@@ -70,6 +71,7 @@ class PetView(discord.ui.View):
         self.add_item(PetButton('wash', '씻기기', '🫧', disabled=not wash_ok, row=0))
         self.add_item(PetButton('snack', '간식 주기', '🍪', row=1))
         self.add_item(PetButton('book', '도감', '📖', discord.ButtonStyle.primary, row=1))
+        self.add_item(PetButton('bg', '배경', '🎨', row=1))
         if p is None:
             self.add_item(PetButton('newegg', '새 알 받기', '🥚', discord.ButtonStyle.success, row=1))
 
@@ -352,6 +354,14 @@ class Pet(commands.Cog):
             stamp = datetime.now(KST).strftime('%Y/%m/%d %H:%M')
             png = await run_heavy(render_book, p['user_name'], list(self.book.get(p['user_name'], [])), stamp)
             await interaction.followup.send(file=discord.File(io.BytesIO(png), filename='book.png'), ephemeral=True)
+            return
+
+        if action == 'bg':
+            if not owner:
+                await interaction.response.send_message('주인만 배경을 바꿀 수 있어요.', ephemeral=True)
+                return
+            from pet.shop import bg_picker
+            await bg_picker(interaction, p)
             return
 
         if action == 'play':   # 예전 카드의 놀아주기 버튼 (카드가 갱신되기 전)

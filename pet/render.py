@@ -48,27 +48,82 @@ def _pill(d, x, y, text, font, fill, color, pad=16, h=40):
 
 
 def bg_path(key):
-    path = os.path.join(_BG_DIR, f'{key}.png')
-    return path if key and os.path.exists(path) else None
+    for ext in ('jpg', 'png'):
+        path = os.path.join(_BG_DIR, f'{key}.{ext}')
+        if key and os.path.exists(path):
+            return path
+    return None
 
 
-def _card_bg(key, H, seed):
-    '''상점 배경이 있으면 그 그림(꽉 채워 자름) + 글씨가 잘 보이게 살짝 어둡게. 없으면 기본 밤하늘'''
+# ── 배경별 색 테마 ── 키가 없으면 기본(밤하늘)
+_BASE = dict(acc=(124, 205, 247), bar=(63, 184, 243), track=(255, 255, 255, 30),
+             title=WHITE, sub=(159, 180, 216), text=(207, 224, 247), shadow=None,
+             box=(20, 34, 84), box_a=200, line=(200, 225, 255, 70), num=WHITE, lab=(142, 163, 199), off=(120, 140, 175),
+             tag=(255, 255, 255, 245), tagtext=(43, 53, 87), tagsub=(107, 120, 150), glow=(150, 200, 255),
+             shade=((8, 14, 46, 40), (8, 14, 46, 120)))      # (왼쪽, 오른쪽 글씨 영역) 덮는 색
+THEMES = {
+    'meadow': dict(acc=(56, 200, 240), bar=(40, 190, 235), track=(255, 255, 255, 150),
+                   title=(28, 62, 92), sub=(62, 98, 118), text=(36, 70, 88), shadow=(255, 255, 255, 170),
+                   box=(240, 255, 240), box_a=205, line=(96, 190, 110, 230), num=(30, 96, 52), lab=(64, 116, 74), off=(140, 170, 150),
+                   glow=(255, 250, 200), shade=((255, 255, 255, 0), (255, 255, 255, 60))),
+    'sakura': dict(acc=(160, 225, 250), bar=(110, 210, 245), track=(255, 255, 255, 110),
+                   title=WHITE, sub=(255, 244, 252), text=(112, 52, 108), shadow=(150, 90, 170, 110),
+                   box=(255, 238, 245), box_a=225, line=(255, 170, 205, 255), num=(120, 50, 85), lab=(160, 90, 125), off=(200, 160, 180),
+                   low=(112, 52, 108), tagtext=(110, 45, 80), glow=(255, 200, 225), shade=((90, 60, 150, 0), (90, 60, 150, 45))),
+    'autumn': dict(acc=(255, 214, 120), bar=(255, 165, 60), track=(255, 230, 200, 60),
+                   title=(255, 246, 228), sub=(255, 222, 185), text=(255, 236, 210), shadow=(60, 20, 30, 140),
+                   box=(96, 40, 42), box_a=175, line=(255, 170, 90, 220), num=(255, 232, 195), lab=(255, 205, 165), off=(200, 150, 130),
+                   tag=(255, 246, 228, 245), tagtext=(95, 50, 40), glow=(255, 190, 120), shade=((40, 15, 30, 10), (40, 15, 30, 70))),
+    'night': dict(box=(30, 32, 100), box_a=170, line=(190, 200, 255, 120), glow=(170, 180, 255),
+                  shade=((10, 10, 50, 0), (10, 10, 50, 50))),
+    'aurora': dict(acc=(150, 225, 255), bar=(70, 205, 245), box=(45, 62, 140), box_a=150, line=(225, 238, 255, 190),
+                   glow=(170, 235, 255), shadow=(20, 30, 80, 130), shade=((10, 20, 60, 0), (10, 20, 60, 55))),
+    'ocean': dict(acc=(70, 235, 235), bar=(40, 215, 220), track=(255, 255, 255, 60),
+                  sub=(205, 245, 250), text=(225, 250, 252), box=(18, 112, 140), box_a=150, line=(190, 250, 255, 200),
+                  num=WHITE, lab=(200, 240, 245), glow=(150, 245, 245), shadow=(0, 60, 90, 140),
+                  shade=((0, 40, 70, 0), (0, 40, 70, 55))),
+}
+
+
+def theme(key):
+    return {**_BASE, **THEMES.get(key or '', {})} if bg_path(key) else dict(_BASE)
+
+
+def _card_bg(key, H, seed, T):
+    '''상점 배경이 있으면 그 그림(꽉 채워 자름) + 글씨 영역만 살짝 덮기. 없으면 기본 밤하늘'''
     path = bg_path(key)
     if not path:
         return _background(H, seed)
     with Image.open(path) as im:
         im = im.convert('RGB')
         r = max(W / im.width, H / im.height)
-        im = im.resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
+        if r != 1:
+            im = im.resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
         x, y = (im.width - W) // 2, (im.height - H) // 2
         bg = im.crop((x, y, x + W, y + H))
-    shade = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    left, right = T['shade']
+    shade = Image.new('RGBA', (W, H), left)
     sd = ImageDraw.Draw(shade)
-    sd.rectangle([500, 0, W, H], fill=(8, 14, 46, 120))        # 오른쪽 글씨 영역은 조금 더 어둡게
-    sd.rectangle([0, 0, 500, H], fill=(8, 14, 46, 40))
+    for i in range(80):                                 # 왼쪽 → 오른쪽으로 부드럽게
+        t = i / 79
+        sd.line([(460 + i, 0), (460 + i, H)], fill=tuple(int(a + (b - a) * t) for a, b in zip(left, right)))
+    sd.rectangle([540, 0, W, H], fill=right)
     bg.paste(shade, (0, 0), shade)
     return bg
+
+
+def _box(img, box, T, r=18):
+    x0, y0, x1, y1 = (int(v) for v in box)
+    lay = Image.new('RGBA', (x1 - x0 + 1, y1 - y0 + 1), (0, 0, 0, 0))
+    ImageDraw.Draw(lay).rounded_rectangle([0, 0, x1 - x0, y1 - y0], radius=r, fill=T['box'] + (T['box_a'],),
+                                          outline=T['line'], width=3)
+    img.paste(lay, (x0, y0), lay)
+
+
+def _text(d, xy, text, font, fill, T):
+    if T['shadow']:
+        d.text((xy[0] + 2, xy[1] + 2), text, font=font, fill=T['shadow'])
+    d.text(xy, text, font=font, fill=fill)
 
 
 # ── 펫 카드 ─────────────────────────────────────────────
@@ -76,7 +131,9 @@ def _card_bg(key, H, seed):
 def render_card(p, today, bg=None):
     '''bg: 미리보기용 배경 키 (없으면 펫에 적용된 배경)'''
     H = 520
-    img = _card_bg(p['bg'] if bg is None else bg, H, 7 + len(p['user_name']))
+    key = p['bg'] if bg is None else bg
+    T = theme(key)
+    img = _card_bg(key, H, 7 + len(p['user_name']), T)
     d = ImageDraw.Draw(img, 'RGBA')
     # 왼쪽: 이름표 + 펫
     nf = _font(_FONT_BOLD, 30)
@@ -84,12 +141,12 @@ def render_card(p, today, bg=None):
     label = _fit(d, p['user_name'], nf, 300)
     tw = d.textlength(label, font=nf) + d.textlength('의 펫', font=sf) + 44
     cx = 260
-    _glow(img, cx, 60, 60, (120, 205, 250), 90, 22)
+    _glow(img, cx, 60, 60, T['glow'], 90, 22)
     d = ImageDraw.Draw(img, 'RGBA')
-    d.rounded_rectangle([cx - tw / 2, 30, cx + tw / 2, 84], radius=27, fill=(255, 255, 255, 245))
-    d.text((cx - tw / 2 + 22, 40), label, font=nf, fill=(43, 53, 87))
-    d.text((cx - tw / 2 + 22 + d.textlength(label, font=nf) + 4, 49), '의 펫', font=sf, fill=(107, 120, 150))
-    glow_c = GRADE_COLOR.get(p['grade'], (120, 205, 250)) if p['stage'] == 4 else (150, 200, 255)
+    d.rounded_rectangle([cx - tw / 2, 30, cx + tw / 2, 84], radius=27, fill=T['tag'])
+    d.text((cx - tw / 2 + 22, 40), label, font=nf, fill=T['tagtext'])
+    d.text((cx - tw / 2 + 22 + d.textlength(label, font=nf) + 4, 49), '의 펫', font=sf, fill=T['tagsub'])
+    glow_c = GRADE_COLOR.get(p['grade'], T['glow']) if p['stage'] == 4 else T['glow']
     _glow(img, cx, 300, 170, glow_c, 70 if p['stage'] < 4 else 120, 40)
     pet = _img.__wrapped__(L.image_key(p), 380)   # 큰 그림은 쓰고 바로 버림 (캐시 X)
     img.paste(pet, (cx - 190, 102), pet)
@@ -104,35 +161,35 @@ def render_card(p, today, bg=None):
     title = L.STAGE_NAME[p['stage']] + ('' if p['stage'] == 1 else f' {name}')
     if p['stage'] == 4:
         title = f"{L.GRADE_KO[p['grade']]} {name}"
-    d.text((x, 40), _fit(d, title, tf, 640), font=tf, fill=WHITE)
+    _text(d, (x, 40), _fit(d, title, tf, 640), tf, T['title'], T)
     if p['stage'] == 4:
         gc = GRADE_COLOR[p['grade']]
         tag = f"★ 히든 · {L.GRADE_KO[p['grade']]}" if p['species'] == L.HIDDEN else f"{L.GRADE_KO[p['grade']]} 등급"
         _pill(d, x, 104, tag, _font(_FONT_BOLD, 22), gc + (255,), WHITE, h=38)
     else:
-        d.text((x, 108), f'종류 · {sp}', font=_font(_FONT_MED, 22), fill=(159, 180, 216))
+        _text(d, (x, 108), f'종류 · {sp}', _font(_FONT_MED, 22), T['sub'], T)
     # 단계 점
     y = 168
     for i in range(4):
         on = i < p['stage']
         cx2 = x + 14 + i * 34
         if on:
-            _glow(img, cx2, y + 12, 9, (124, 205, 247), 140, 6)
+            _glow(img, cx2, y + 12, 9, T['acc'], 140, 6)
             d = ImageDraw.Draw(img, 'RGBA')
-        d.ellipse([cx2 - 11, y + 1, cx2 + 11, y + 23], fill=(124, 205, 247) if on else (255, 255, 255, 38),
-                  outline=(200, 225, 255, 90), width=2)
-    d.text((x + 150, y), f"{p['stage']} / 4단계", font=_font(_FONT_MED, 20), fill=(159, 180, 216))
+        d.ellipse([cx2 - 11, y + 1, cx2 + 11, y + 23], fill=T['acc'] if on else (255, 255, 255, 60),
+                  outline=T['line'][:3] + (150,), width=2)
+    _text(d, (x + 150, y), f"{p['stage']} / 4단계", _font(_FONT_MED, 20), T['sub'], T)
     # 경험치 바
     y = 214
     have, need = L.progress(p)
     bw = 620
-    d.rounded_rectangle([x, y, x + bw, y + 20], radius=10, fill=(255, 255, 255, 30))
+    d.rounded_rectangle([x, y, x + bw, y + 20], radius=10, fill=T['track'])
     fw = max(20, bw * min(1, have / need)) if p['stage'] < 4 else bw
-    d.rounded_rectangle([x, y, x + fw, y + 20], radius=10, fill=(63, 184, 243) if p['stage'] < 4 else GRADE_COLOR[p['grade']])
+    d.rounded_rectangle([x, y, x + fw, y + 20], radius=10, fill=T['bar'] if p['stage'] < 4 else GRADE_COLOR[p['grade']])
     ef = _font(_FONT_MED, 20)
     etext = (f'경험치 {have} / {need}  ·  다음 단계까지 {need - have}' if p['stage'] < 4
              else '다 자랐어요! 도감에 등록됐어요')
-    d.text((x, y + 30), etext, font=ef, fill=(207, 224, 247))
+    _text(d, (x, y + 30), etext, ef, T['text'], T)
     # 먹이 칸
     y = 300
     boxes = [('밥', p['rice'], '🍚'), ('특식', p['special'], '🍖'),
@@ -141,15 +198,15 @@ def render_card(p, today, bg=None):
     lf, nf2 = _font(_FONT_MED, 18), _font(_FONT_BOLD, 34)
     for i, (lab, n, _e) in enumerate(boxes):
         bx = x + i * (bwid + gap)
-        _glass(img, [bx, y, bx + bwid, y + 98], r=18, a=200, line=70)
+        _box(img, [bx, y, bx + bwid, y + 98], T)
         d = ImageDraw.Draw(img, 'RGBA')
         val = (('가능' if n else '완료') if lab == '씻기기' else f'{n}P' if lab == '포인트' else str(n))
         f = _font(_FONT_BOLD, 28) if lab == '씻기기' else nf2
         while d.textlength(val, font=f) > bwid - 16:
             f = _font(_FONT_BOLD, f.size - 2)
-        col = WHITE if n else (120, 140, 175)
+        col = T['num'] if (n or lab == '씻기기') else T['off']
         d.text((bx + (bwid - d.textlength(val, font=f)) / 2, y + 14), val, font=f, fill=col)
-        d.text((bx + (bwid - d.textlength(lab, font=lf)) / 2, y + 62), lab, font=lf, fill=(142, 163, 199))
+        d.text((bx + (bwid - d.textlength(lab, font=lf)) / 2, y + 62), lab, font=lf, fill=T['lab'])
     # 기분 · 간식
     y = 426
     mf = _font(_FONT_MED, 22)
@@ -162,9 +219,9 @@ def render_card(p, today, bg=None):
     else:
         mood = '심심해요'
     recv = 0 if p['snack_date'] != today else p['snack_cnt']
-    d.text((x, y), mood.replace('💖 ', ''), font=mf, fill=(255, 190, 200) if sad else (207, 224, 247))
+    _text(d, (x, y), mood.replace('💖 ', ''), mf, (255, 190, 200) if sad and not T['shadow'] else T['text'], T)
     if p['stage'] < 4:
-        d.text((x, y + 36), f'오늘 받은 간식 {recv} / {L.SNACK_RECV_MAX}', font=mf, fill=(159, 180, 216))
+        _text(d, (x, y + 36), f'오늘 받은 간식 {recv} / {L.SNACK_RECV_MAX}', mf, T.get('low', T['sub']), T)
     return _png(img)
 
 
