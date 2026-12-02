@@ -75,7 +75,7 @@ BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
 
 def bg_name(key):
     if not key:
-        return '기본 밤하늘'
+        return '🌌 기본 배경'
     e, n, _ = BACKGROUNDS.get(key, ('🖼️', key, ''))
     return f'{e} {n}'
 

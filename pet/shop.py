@@ -216,10 +216,8 @@ async def _bg_apply(interaction, key):
 # ── 펫 카드의 [🎨 배경] 버튼 (pet.py 에서 호출) — 가진 배경 중에서 바꿔 끼기 ──
 async def bg_picker(interaction, p):
     own = [k for k in L.owned_bg(p) if k in L.BACKGROUNDS]
-    if not own:
-        await interaction.response.send_message('아직 가진 배경이 없어요. 🖼️ 카드 배경 상점에서 구경해 보세요!', ephemeral=True)
-        return
-    opts = [discord.SelectOption(label='기본 밤하늘', value='-', emoji='🌌', default=not p['bg'])]
+    opts = [discord.SelectOption(label='기본 배경', value='-', emoji='🌌', description='처음 카드 그대로 (무료)',
+                                 default=not p['bg'])]
     for k in own[:24]:
         e, n, _ = L.BACKGROUNDS[k]
         opts.append(discord.SelectOption(label=n, value=k, emoji=e, default=p['bg'] == k))
@@ -230,7 +228,8 @@ async def bg_picker(interaction, p):
     sel.callback = pick
     v = discord.ui.View(timeout=300)
     v.add_item(sel)
-    await interaction.response.send_message(f'🎨 내 배경 바꾸기 · 지금: {L.bg_name(p["bg"])}', view=v, ephemeral=True)
+    tip = '' if own else '\n-# 아직 산 배경이 없어요. 🖼️ 카드 배경 상점에서 구경해 보세요!'
+    await interaction.response.send_message(f'🎨 내 배경 바꾸기 · 지금: {L.bg_name(p["bg"])}{tip}', view=v, ephemeral=True)
 
 
 ACTIONS = {'rice': lambda i: _buy_food(i, 'rice'), 'special': lambda i: _buy_food(i, 'special'),
