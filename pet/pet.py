@@ -165,6 +165,7 @@ class Pet(commands.Cog):
             await self._load_ids()
             self.by_msg = {int(p['msg_id']): n for n, p in self.pets.items() if str(p['msg_id']).isdigit()}
             self.by_farm = {int(p['farm_msg']): n for n, p in self.pets.items() if str(p['farm_msg']).isdigit()}
+            self._like_snapshot()
             moved = [n for n, p in self.pets.items() if L.migrate(p)]   # 예전 놀아주기 재고 → 포인트
             self.dirty |= set(moved)
             if moved or 'pet' in store.upgraded:                        # 카드 모양이 바뀌었으면 한 번 전체 갱신
@@ -755,6 +756,55 @@ class Pet(commands.Cog):
             text += '\n⚠️ 실패: ' + ', '.join(fails)
         await interaction.followup.send(text[:1900], ephemeral=True)
 
+
+    # ── (임시) 좋아요 보상 — 예전 규칙(그날 첫 좋아요만 2P) 때 누른 좋아요를 1번당 2P 로 맞춰줌. 다 쓰면 지울 것 ──
+    def _like_snapshot(self):
+        '''새 규칙으로 처음 켜질 때 한 번만: 그때까지 누른 좋아요 수를 설정 파일에 남김 (재시작해도 그대로)'''
+        if get_setting('_global', '_like_old') is not None:
+            return
+        snap = {n: len([x for x in str(p['like_list']).split(',') if x]) for n, p in self.pets.items() if p['like_list']}
+        set_setting('_global', '_like_old', snap)
+
+    def _like_owed(self):
+        snap = get_setting('_global', '_like_old') or {}
+        return {n: (c - 1) * L.POINT['like'] for n, c in snap.items() if c > 1 and n in self.pets}
+
+    @app_commands.command(name='좋아요보상', description='(임시·길마/서마) 예전 규칙 때 누른 좋아요를 1번당 2P 로 맞춰 지급')
+    @app_commands.guild_only()
+    async def like_backpay(self, interaction: discord.Interaction):
+        if not (has_role(interaction, '길마') or has_role(interaction, '서마')):
+            await interaction.response.send_message('길마/서마만 사용 가능합니다!', ephemeral=True)
+            return
+        if not self.ready:
+            await interaction.response.send_message('펫 정보를 불러오는 중이에요. 잠시 후 다시 해주세요.', ephemeral=True)
+            return
+        done = get_setting('_global', '_like_paid')
+        if done:
+            await interaction.response.send_message(f'이미 지급했어요 ({done}). 이제 코드에서 지워도 돼요!', ephemeral=True)
+            return
+        owed = self._like_owed()
+        if not owed:
+            await interaction.response.send_message('보상할 사람이 없어요. (예전 규칙 때 좋아요를 2번 이상 누른 사람 없음)', ephemeral=True)
+            return
+        lines = '\n'.join(f'· {n} +{v}P ({v // L.POINT["like"] + 1}번 누름)' for n, v in sorted(owed.items(), key=lambda x: -x[1]))
+        btn = discord.ui.Button(label=f'{len(owed)}명에게 지급하기', emoji='🪙', style=discord.ButtonStyle.success)
+
+        async def go(i):
+            if get_setting('_global', '_like_paid'):
+                await i.response.send_message('이미 지급했어요.', ephemeral=True)
+                return
+            set_setting('_global', '_like_paid', datetime.now(KST).strftime('%m/%d %H:%M'))
+            for n, v in self._like_owed().items():
+                pp = self.pets[n]
+                pp['point'] += v
+                self.touch(n)
+                await self.log(pp, f'🪙 농장 좋아요 보상! 좋아요 1번마다 2P 로 바뀌어서 **+{v}P** 를 더 받았어요 (보유 {pp["point"]}P)')
+            await i.response.send_message(f'🪙 {len(owed)}명에게 지급했어요!', ephemeral=True)
+        btn.callback = go
+        v = discord.ui.View(timeout=300)
+        v.add_item(btn)
+        await interaction.response.send_message(f'**좋아요 보상 미리보기** (예전 규칙: 그날 첫 좋아요만 2P → 나머지 1번당 2P)\n{lines}'[:1900],
+                                                view=v, ephemeral=True)
 
     # ── /농장설치 ──
     @app_commands.command(name='농장설치', description='(길마/서마) 지금 채널에 길드원별 몽글이 농장을 올림 (이미 있는 농장은 건너뜀)')
