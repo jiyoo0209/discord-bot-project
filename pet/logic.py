@@ -33,8 +33,36 @@ HIDDEN_PROB = [60, 30, 10]
 GRADE_KO.update({'h1': '리본', 'h2': '꽃한복', 'h3': '소녀'})   # 이름 임시
 NORMAL_SPECIES = [k for k in SPECIES if k != HIDDEN]
 
+# ── 🎄 시즌 몽글이 (크리스마스) ── 상점의 크리스마스 알에서만 · 등급은 시즌 레어 고정 · 중복 없이
+#   그림: pet/images/x_{종}_xrare.png (다 자란 모습). 2·3단계는 원래 종 그림을 씀
+XMAS = {'x_maltese': '크리스마스 말티즈', 'x_corgi': '크리스마스 웰시코기', 'x_pomeranian': '크리스마스 포메라니안',
+        'x_dachshund': '크리스마스 닥스훈트', 'x_poodle': '크리스마스 갈색푸들', 'x_cheesecat': '크리스마스 치즈냥이',
+        'x_britishlh': '크리스마스 브리티시롱헤어'}
+XMAS_GRADE = 'xrare'
+GRADE_KO[XMAS_GRADE] = '시즌 레어'
+SEASON_START, SEASON_END = '20261209', '20270107'   # 크리스마스 시즌: 12/9 00:00 ~ 1/6 23:59 (END 는 포함 안 함)
+SPECIES_ALL = {**SPECIES, **XMAS}
+
+
+def season_open(today):
+    return SEASON_START <= str(today) < SEASON_END
+
+
+def sp_name(sp):
+    return SPECIES_ALL.get(sp, sp)
+
+
+def xmas_got(p):
+    return [x for x in str(p.get('xmas_got') or '').split(',') if x in XMAS]
+
+
+# 🏆 꽁꽁이 토벌 TOP 3 보상 — 확정 알 (gift_egg)
+GIFT_EGG = {'hidden': '★ 히든 확정 알', 'prestige': '프레스티지 이상 확정 알', 'legendary': '레전더리 이상 확정 알'}
+
 
 def grades_of(species):
+    if species in XMAS:
+        return [XMAS_GRADE]
     return HIDDEN_GRADES if species == HIDDEN else GRADES
 
 
@@ -62,7 +90,7 @@ POINT = {'check': 10,                 # 그날 첫 길퀘 체크 (하루 1번)
          'voice': 4,                  # 통화 PLAY_MIN 분마다 (하루 PLAY_DAY_MAX 번)
          'event': 10,                 # 깜짝 이벤트 당첨
          'like': 2}                   # 몽글이 농장 좋아요 1번마다 (농장마다 하루 1번)
-PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120, 'luck': 80, 'sp_charm': 80, 'farm_bg': 150}
+PRICE = {'rice': 10, 'special': 30, 'rename': 60, 'bg': 120, 'luck': 80, 'sp_charm': 80, 'farm_bg': 150, 'xmas_egg': 60}
 NAME_MAX = 6                          # 펫 이름 최대 글자 수
 # 카드 배경 — 그림 pet/backgrounds/{키}.jpg (1200×520) · 색 테마는 pet/render.py THEMES. 여기 적힌 순서대로 상점에 나옴
 BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
@@ -72,7 +100,9 @@ BACKGROUNDS = {   # 키: (이모지, 이름, 한 줄 설명)
     'night': ('🌙', '달빛 밤하늘', '보름달과 별똥별이 쏟아지는 밤'),
     'aurora': ('❄️', '겨울 오로라', '눈 덮인 호수 위 춤추는 오로라'),
     'ocean': ('🫧', '바닷속', '햇빛이 일렁이는 산호초 바다'),
+    'xmas': ('🎄', '성탄 밤하늘', '꽁꽁이 토벌 보상 · 눈 내리는 성탄 밤'),
 }
+REWARD_ONLY = {'xmas'}                # 상점에서 팔지 않는 보상 전용 배경 (카드 · 농장 공통)
 
 
 # 농장 배경 — 그림 pet/farm_bgs/{키}.jpg (1600×900). 기본은 pet/images/farm_bg.jpg (봄 피크닉)
@@ -83,6 +113,7 @@ FARM_BGS = {
     'sky': ('🌈', '하늘섬 농장', '구름 위 떠 있는 섬 · 무지개와 하늘 성'),
     'star': ('🌌', '별빛 천문대 농장', '은하수 아래 별빛 정원과 천문대'),
     'sea': ('🐚', '바닷속 산호 농장', '햇빛 일렁이는 산호 정원 · 진주 조개'),
+    'xmas': ('🎄', '구름 위 크리스마스 마을', '꽁꽁이 토벌 보상 · 구름 위 눈 마을'),
 }
 
 
@@ -110,8 +141,9 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'q_wash', 'q_snack', 'q_special', 'egg_date', 'done_date',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
           'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own',
-          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own']
-INT_FIELDS = {'bonus_upto', 'point', 'likes', 'rename_cnt', 'luck', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
+          'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own',
+          'xmas_egg', 'xmas_got', 'gift_egg']
+INT_FIELDS = {'xmas_egg', 'bonus_upto', 'point', 'likes', 'rename_cnt', 'luck', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
 
@@ -139,7 +171,8 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     p = normalize({'user_name': name, 'discord_id': discord_id})
     p.update(species='', stage=1, egg_date=today, last_care=today)
     if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·이름 변경권·천장 기록은 이어감
-        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+        for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own',
+                  'xmas_egg', 'xmas_got', 'gift_egg', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]
@@ -161,7 +194,7 @@ def roll_species(rnd=random, pick=''):
 def species_ko(p, reveal=None):
     if reveal is None:
         reveal = p['stage'] >= 2
-    return SPECIES.get(p['species'], '???') if reveal else '???'
+    return SPECIES_ALL.get(p['species'], '???') if reveal else '???'
 
 
 def pet_title(p, reveal=None):
@@ -220,11 +253,34 @@ def buy_charm(p, item, pick=''):
 
 def charm_text(p):
     out = []
+    if p.get('xmas_egg'):
+        out.append('크리스마스 알')
+    if p.get('gift_egg') in GIFT_EGG:
+        out.append(GIFT_EGG[p['gift_egg']])
     if p['luck']:
         out.append('행운 포션')
     if p['sp_charm']:
         out.append(f"{SPECIES.get(p['sp_charm'], '')} 포션")
     return ' · '.join(out)
+
+
+def buy_xmas_egg(p, today):
+    '''🎁 크리스마스 알 (시즌 상점) → (성공, 문구). 1개만 보관 · 이미 만난 종은 다시 안 나옴'''
+    if not season_open(today):
+        return False, '🎄 크리스마스 시즌 상점이 닫혔어요.'
+    if p['xmas_egg']:
+        return False, '🎁 크리스마스 알을 이미 가지고 있어요. 알이 깨지면 또 살 수 있어요!'
+    got = xmas_got(p)
+    if len(got) >= len(XMAS):
+        return False, f'🎄 크리스마스 몽글이 {len(XMAS)}마리를 모두 모았어요! 더 살 수 없어요'
+    cost = PRICE['xmas_egg']
+    if p['point'] < cost:
+        return False, f"포인트가 부족해요. (필요 {cost}P · 보유 {p['point']}P)"
+    p['point'] -= cost
+    p['xmas_egg'] = 1
+    when = '**지금 알**이 깨질 때 크리스마스 몽글이가 태어나요' if p['stage'] == 1 and not p['species'] else '**다음 알**이 크리스마스 알로 와요'
+    return True, (f"🎁 **크리스마스 알**을 샀어요! {when}\n(-{cost}P · 남은 포인트 {p['point']}P)\n"
+                  f"-# 아직 못 만난 크리스마스 몽글이 {len(XMAS) - len(got)} / {len(XMAS)}")
 
 
 def buy(p, item, today=None):
@@ -276,6 +332,19 @@ def grade_probs(p, today):
 
 
 def roll_grade(p, today, rnd=random):
+    if p['species'] in XMAS:     # 🎄 시즌 몽글이 — 시즌 레어 고정 (천장 기록 · 포션은 그대로)
+        p['grade'], p['done_date'] = XMAS_GRADE, today
+        p['total_raised'] += 1
+        return XMAS_GRADE
+    if p.get('gift_egg') in ('prestige', 'legendary') and p['species'] != HIDDEN:   # 🏆 토벌 확정 알
+        lo = GRADES.index(p['gift_egg'])
+        grade = rnd.choices(GRADES[lo:], weights=PROB_BASE[lo:])[0]
+        p['_gift_used'] = p['gift_egg']
+        p['gift_egg'] = ''
+        p['grade'], p['done_date'] = grade, today
+        p['common_streak'], p['since_legend'] = 0, 0
+        p['total_raised'] += 1
+        return grade
     if p['species'] == HIDDEN:   # 히든은 모습 3가지 중 하나 (천장 기록은 그대로 둠)
         grade = rnd.choices(HIDDEN_GRADES, weights=HIDDEN_PROB)[0]
         p['grade'], p['done_date'] = grade, today
@@ -301,6 +370,18 @@ def add_exp(p, amount, today, rnd=random):
     p['exp'] += amount
     while p['stage'] < 4 and p['exp'] >= STAGE_AT[p['stage']]:
         p['stage'] += 1
+        if p['stage'] == 2 and not p['species'] and p.get('xmas_egg'):   # 🎁 크리스마스 알 — 아직 못 만난 종 중에서
+            got = xmas_got(p)
+            left = [s for s in XMAS if s not in got]
+            p['xmas_egg'] = 0
+            if left:
+                p['species'] = rnd.choice(left)
+                p['xmas_got'] = ','.join(got + [p['species']])
+                p['_xmas_hatch'] = True
+        if p['stage'] == 2 and not p['species'] and p.get('gift_egg') == 'hidden':   # 🏆 토벌 1위 — 히든 확정
+            p['species'] = HIDDEN
+            p['gift_egg'] = ''
+            p['_gift_used'] = 'hidden'
         if p['stage'] == 2 and not p['species']:
             pick = p['sp_charm']
             p['species'] = roll_species(rnd, pick)
@@ -374,7 +455,7 @@ def snack(p, giver, today, rnd=random):
 
 # ── 🏆 도감 랭킹 점수 ── 다 키운 몽글이마다 등급 점수 (같은 펫 여러 번 = 여러 번 더함)
 RANK_PTS = {'common': 1, 'rare': 2, 'unique': 4, 'legendary': 8, 'prestige': 12, 'mythology': 20,
-            'h1': 15, 'h2': 20, 'h3': 30}
+            'h1': 15, 'h2': 20, 'h3': 30, XMAS_GRADE: 2}
 
 
 def rank_rows(book):
@@ -398,6 +479,7 @@ def rank_rows(book):
 FARM_MAX = 10
 _RANK = {g: i for i, g in enumerate(GRADES)}
 _RANK.update({g: 10 for g in HIDDEN_GRADES})
+_RANK[XMAS_GRADE] = 1.5
 
 
 def farm_key(sp, gr, nm=''):
@@ -408,7 +490,7 @@ def farm_label(sp, gr, nm=''):
     '''농장 이름표 — 이름이 있으면 이름, 없으면 종 (히든은 이름을 숨김)'''
     if nm:
         return nm
-    return '★ 히든' if sp == HIDDEN else SPECIES.get(sp, sp)
+    return '★ 히든' if sp == HIDDEN else sp_name(sp)
 
 
 def rename_farm_key(p, old, new, book):
@@ -526,7 +608,7 @@ def late_buddy(name, names, today):
 
 # ── 다 키운 축하 선물 (등급별) ──
 GRADE_BONUS = {'common': 10, 'rare': 10, 'unique': 20, 'legendary': 20,
-               'prestige': 30, 'mythology': 30, 'h1': 30, 'h2': 30, 'h3': 30}
+               'prestige': 30, 'mythology': 30, 'h1': 30, 'h2': 30, 'h3': 30, XMAS_GRADE: 10}
 
 
 def give_bonus(p, grade):

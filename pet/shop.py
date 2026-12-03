@@ -25,7 +25,7 @@ BG_COLOR = 0xff8fb1
 
 def _bg_list():
     '''그림 파일이 실제로 있는 배경만 (키, 이모지, 이름, 설명)'''
-    return [(k, *v) for k, v in L.BACKGROUNDS.items() if bg_path(k)]
+    return [(k, *v) for k, v in L.BACKGROUNDS.items() if bg_path(k) and k not in L.REWARD_ONLY]
 
 
 def _short(p):
@@ -112,7 +112,7 @@ FARM_COLOR = 0x7bc96f
 
 
 def _farm_list():
-    return [(k, *v) for k, v in L.FARM_BGS.items() if farm_bg_path(k)]
+    return [(k, *v) for k, v in L.FARM_BGS.items() if farm_bg_path(k) and k not in L.REWARD_ONLY]
 
 
 class FarmShopView(discord.ui.LayoutView):
@@ -141,7 +141,7 @@ async def _farm_preview(interaction, key):
     pc, p = await _mine(interaction)
     if not p:
         return
-    if key not in L.FARM_BGS or not farm_bg_path(key):
+    if key not in L.FARM_BGS or not farm_bg_path(key) or key in L.REWARD_ONLY:
         await interaction.response.send_message('지금은 살 수 없는 농장 배경이에요.', ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
@@ -224,7 +224,7 @@ async def _bg_preview(interaction, key):
     pc, p = await _mine(interaction)
     if not p:
         return
-    if key not in L.BACKGROUNDS or not bg_path(key):
+    if key not in L.BACKGROUNDS or not bg_path(key) or key in L.REWARD_ONLY:
         await interaction.response.send_message('지금은 살 수 없는 배경이에요.', ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
@@ -248,6 +248,9 @@ async def _bg_apply(interaction, key):
     if not p:
         return
     own = L.owned_bg(p)
+    if key in L.REWARD_ONLY and key not in own:
+        await interaction.response.send_message('꽁꽁이 토벌 보상으로만 받을 수 있는 배경이에요.', ephemeral=True)
+        return
     if key and key not in own:
         if p['point'] < L.PRICE['bg']:
             await interaction.response.send_message(_short(p).format(L.PRICE['bg']), ephemeral=True)

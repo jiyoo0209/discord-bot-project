@@ -19,6 +19,7 @@ from dashboard.dashboard import (
 )
 from board.board import request_update   # 이미지 대시보드 자동 갱신
 from pet.pet import grant as pet_grant   # 마커농장 먹이 (밥·특식)
+from pet.raid import on_check as raid_check, on_capture as raid_capture   # ❄️ 꽁꽁이 토벌 눈덩이
 from sheet.sheet import (
     get_user_status, add_deny_reason, get_dashboard_records,
     add_user, add_points, list_active_users, change_user_rank, VALID_RANKS,
@@ -218,6 +219,7 @@ class CheckModal(discord.ui.Modal, title='길퀘 점수 체크'):
         request_update(1, 2)
         if pt > 0:
             pet_grant('rice', known)   # 그날 첫 체크(0점 제외) → 밥 1개
+        raid_check(known, pt, pdate)
         await interaction.followup.send(_points_result(f'**{pt}점** 체크', known, unknown), ephemeral=True)
 
 
@@ -231,12 +233,14 @@ class OccupyModal(discord.ui.Modal, title='점령 참여 기록 (8점)'):
             await interaction.response.send_message('길드원을 1명 이상 입력하세요.', ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
-        ok, known, unknown = await asyncio.to_thread(add_points, names, 8, 'Y', this_saturday())
+        sat = this_saturday()
+        ok, known, unknown = await asyncio.to_thread(add_points, names, 8, 'Y', sat)
         if not ok:
             await interaction.followup.send('시트 오류로 처리하지 못했습니다. 잠시 후 다시 시도하세요.', ephemeral=True)
             return
         request_update(2)
         pet_grant('special', known)   # 점령 참여 → 특식 1개
+        raid_capture(known, sat)
         await interaction.followup.send(_points_result('**점령** 8점', known, unknown), ephemeral=True)
 
 

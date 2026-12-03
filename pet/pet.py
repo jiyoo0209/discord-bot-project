@@ -27,7 +27,7 @@ from util.dates import KST
 from pet import logic as L
 from pet import store
 from pet.store import load_pets, save_pet, load_book, add_book, set_book_name
-from pet.render import render_card, render_book, render_farm, img_name
+from pet.render import render_card, render_book, render_farm, render_season, img_name
 from config.guild_config import get_setting, set_setting
 from util.memory import run_heavy
 
@@ -315,7 +315,7 @@ class Pet(commands.Cog):
     async def farm_png(self, name, bg=None):
         book = list(self.book.get(name, []))
         lineup = L.farm_lineup(self.pets[name], book)
-        return await run_heavy(render_farm, name, lineup, len(book), len({(b[0], b[1]) for b in book}),
+        return await run_heavy(render_farm, name, lineup, len(book), len({(b[0], b[1]) for b in book if b[0] in L.SPECIES}),
                                self.pets[name]['farm_bg'] if bg is None else bg)
 
     async def on_farm_bg(self, interaction: discord.Interaction):
@@ -367,7 +367,7 @@ class Pet(commands.Cog):
         now = {L.farm_key(*x) for x in L.farm_lineup(p, self.book.get(name, []))}
         opts = []
         for k, sp, gr, nm, last, c in choices[:25]:
-            label = f"{L.GRADE_KO[gr]} {L.SPECIES.get(sp, sp)}" + (f'·{nm}' if nm else '')
+            label = f"{L.GRADE_KO[gr]} {L.sp_name(sp)}" + (f'·{nm}' if nm else '')
             desc = (f'×{c} · ' if c > 1 else '') + (f'{last[4:6]}/{last[6:8]} 완성' if len(last) == 8 else '')
             opts.append(discord.SelectOption(label=label[:100], value=k, description=desc or None, default=k in now))
         sel = discord.ui.Select(placeholder=f'농장에 세울 몽글이를 골라주세요 (최대 {L.FARM_MAX}마리)',
@@ -436,8 +436,10 @@ class Pet(commands.Cog):
     # ── 통화 → 포인트 ──
     @tasks.loop(minutes=VOICE_TICK)
     async def voice_tick(self):
+        from pet import raid
         today = L.today_str()
         self.ensure_buddies(today)
+        hot = []                                 # ❄️ 토벌 핫타임: ❤️│단체 채널에 있는 사람
         for g in self.bot.guilds:
             for vc in g.voice_channels:
                 if g.afk_channel and vc.id == g.afk_channel.id:
@@ -447,6 +449,8 @@ class Pet(commands.Cog):
                     if m.bot:
                         continue
                     name = self.name_of(m)
+                    if name and vc.id == raid.HOT_VOICE_ID:
+                        hot.append(name)
                     p = self.pets.get(name) if name else None
                     if not p:
                         continue
@@ -461,6 +465,9 @@ class Pet(commands.Cog):
                                 else f'🎧 통화 {L.PLAY_MIN}분! 🪙 {pt}P를 얻었어요 ')
                         text += f'(오늘 {p["play_given"]} / {L.PLAY_DAY_MAX} · 보유 {p["point"]}P)'
                         await self.log(p, text)
+                        raid.on_voice(name, got)
+        if hot:
+            raid.on_hot(hot, VOICE_TICK)
 
     # ── 오늘의 깐부 (비밀) ──
     def ensure_buddies(self, today):
@@ -538,8 +545,14 @@ class Pet(commands.Cog):
             await self.log(p, f'⚗️ {L.SPECIES[pick]} 포션 효과로 ' + ('원하던 몽글이를 만났어요!' if hit else '빌어봤지만… 다른 친구가 찾아왔어요!'))
         if p.pop('_luck_used', False):
             await self.log(p, '🧪 행운 포션이 쓰였어요! (레전더리 이상 20%)')
+        gift = p.pop('_gift_used', '')
+        if gift:
+            await self.log(p, f'🏆 꽁꽁이 토벌 보상 **{L.GIFT_EGG[gift]}**이 쓰였어요!')
+        xmas = p.pop('_xmas_hatch', False)
         for kind, v in events:
-            if kind == 'stage' and v == 2 and p['species'] == L.HIDDEN:
+            if kind == 'stage' and v == 2 and xmas:
+                await self.log(p, f'🎄🐣 크리스마스 알이 깨졌어요! **{sp}**였어요! (2단계 · 빼꼼 아기)')
+            elif kind == 'stage' and v == 2 and p['species'] == L.HIDDEN:
                 await self.log(p, f'✨🐣 알이 깨졌어요… 이건?! **✦ 히든 {sp}**예요!! (2단계 · 빼꼼 아기)')
             elif kind == 'stage' and v == 2:
                 await self.log(p, f'🐣 알이 깨졌어요! **{sp}**였어요! (2단계 · 빼꼼 아기)')
@@ -587,10 +600,7 @@ class Pet(commands.Cog):
         owner = str(p['discord_id']).isdigit() and str(p['discord_id']) == str(interaction.user.id)
 
         if action == 'book':
-            await interaction.response.defer(ephemeral=True, thinking=True)
-            stamp = datetime.now(KST).strftime('%Y/%m/%d %H:%M')
-            png = await run_heavy(render_book, p['user_name'], list(self.book.get(p['user_name'], [])), stamp)
-            await interaction.followup.send(file=discord.File(io.BytesIO(png), filename='book.png'), ephemeral=True)
+            await self.send_book(interaction, p['user_name'], 'basic')
             return
 
         if action == 'rename':
@@ -668,6 +678,48 @@ class Pet(commands.Cog):
             self.touch(new['user_name'])
             await self.log(new, f"🥚 **{new['user_name']}**님에게 새 수수께끼 알이 도착했어요! ({new['total_raised'] + 1}번째 알)")
 
+    # ── 📖 도감 (기본 / 🎄 시즌) — 나만 보이는 메시지 아래 버튼으로 바꿔 보기 ──
+    def book_counts(self, name):
+        book = self.book.get(name, [])
+        basic = len({(b[0], b[1]) for b in book if b[0] in L.SPECIES})
+        season = len({b[0] for b in book if b[0] in L.XMAS})
+        total = sum(len(L.grades_of(sp)) for sp in L.SPECIES)
+        return basic, total, season
+
+    async def book_png(self, name, which):
+        stamp = datetime.now(KST).strftime('%Y/%m/%d %H:%M')
+        book = list(self.book.get(name, []))
+        return await run_heavy(render_season if which == 'season' else render_book, name, book, stamp)
+
+    def book_view(self, name, which):
+        basic, total, season = self.book_counts(name)
+        v = discord.ui.View(timeout=600)
+        show_season = L.SEASON_START <= L.today_str() or season
+        for key, label, emoji in (('basic', f'기본 도감 {basic}/{total}', '📖'),
+                                  ('season', f'시즌 도감 {season}/{len(L.XMAS)}', '🎄')):
+            if key == 'season' and not show_season:
+                continue
+            b = discord.ui.Button(label=label, emoji=emoji, disabled=key == which,
+                                  style=discord.ButtonStyle.primary if key == which else discord.ButtonStyle.secondary)
+
+            async def go(i, key=key):
+                await i.response.defer()
+                png = await self.book_png(name, key)
+                await i.edit_original_response(attachments=[discord.File(io.BytesIO(png), filename='book.png')],
+                                               view=self.book_view(name, key))
+            b.callback = go
+            v.add_item(b)
+        return v if len(v.children) > 1 else None
+
+    async def send_book(self, interaction, name, which):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        png = await self.book_png(name, which)
+        kw = {}
+        view = self.book_view(name, which)
+        if view:
+            kw['view'] = view
+        await interaction.followup.send(file=discord.File(io.BytesIO(png), filename='book.png'), ephemeral=True, **kw)
+
     # ── ✏️ 이름 변경권 — 지금 키우는 몽글이 / 다 키운 몽글이 중 골라서 이름 짓기 ──
     async def rename_menu(self, interaction, p):
         name = p['user_name']
@@ -684,7 +736,7 @@ class Pet(commands.Cog):
         idxs.sort(key=lambda i: (L._RANK.get(book[i][1], 0), book[i][2]), reverse=True)
         for i in idxs[:25 - len(opts)]:
             sp, gr, dt, nm = book[i][:4]
-            label = f"{L.GRADE_KO.get(gr, gr)} {L.SPECIES.get(sp, sp)}" + (f'·{nm}' if nm else '')
+            label = f"{L.GRADE_KO.get(gr, gr)} {L.sp_name(sp)}" + (f'·{nm}' if nm else '')
             opts.append(discord.SelectOption(label=label[:100], value=f'b{i}', emoji='🏆',
                                              description=f"{dt[4:6]}/{dt[6:8]} 완성" if len(dt) == 8 else None))
         if not opts:
@@ -740,7 +792,7 @@ class Pet(commands.Cog):
             book[i] = (sp, gr, dt, new, row)
             L.rename_farm_key(p, L.farm_key(sp, gr, old), L.farm_key(sp, gr, new), book)
             self.farm_dirty.add(owner)
-            title = f"{L.GRADE_KO.get(gr, gr)} {L.SPECIES.get(sp, sp)}·{new}"
+            title = f"{L.GRADE_KO.get(gr, gr)} {L.sp_name(sp)}·{new}"
         p['rename_cnt'] -= 1
         self.touch(owner)
         text = f"✏️ 이제 **{title}**예요! (남은 이름 변경권 {p['rename_cnt']}장)"

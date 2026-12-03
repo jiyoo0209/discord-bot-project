@@ -22,13 +22,16 @@ _DIR = os.path.join(os.path.dirname(__file__), 'images')
 _BG_DIR = os.path.join(os.path.dirname(__file__), 'backgrounds')
 GRADE_COLOR = {'common': (183, 155, 140), 'rare': (90, 143, 224), 'unique': (154, 111, 224),
                'legendary': (224, 168, 46), 'prestige': (226, 103, 138), 'mythology': (138, 99, 216),
-               'h1': (150, 140, 235), 'h2': (125, 110, 230), 'h3': (170, 110, 225)}   # ✦ 히든
+               'h1': (150, 140, 235), 'h2': (125, 110, 230), 'h3': (170, 110, 225),   # ✦ 히든
+               L.XMAS_GRADE: (232, 62, 78)}                                           # 🎄 시즌 레어
 W = 1200
 
 
 @lru_cache(maxsize=36)      # 도감용 작은 그림(118px) 위주 — 카드용 큰 그림은 아래에서 캐시 없이 읽음
 def _img(key, size):
     path = os.path.join(_DIR, f'{key}.png')
+    if not os.path.exists(path) and key.startswith('x_'):   # 🎄 시즌 몽글이: 2·3단계(또는 그림이 아직 없으면)는 원래 종 그림
+        path = os.path.join(_DIR, key[2:].replace('_' + L.XMAS_GRADE, '_rare') + '.png')
     if not os.path.exists(path):
         path = os.path.join(_DIR, 'egg_1.png')
     with Image.open(path) as im:
@@ -89,6 +92,11 @@ THEMES = {
                   sub=(205, 245, 250), text=(225, 250, 252), box=(18, 112, 140), box_a=150, line=(190, 250, 255, 200),
                   num=WHITE, lab=(200, 240, 245), glow=(150, 245, 245), shadow=(0, 60, 90, 140),
                   shade=((0, 40, 70, 0), (0, 40, 70, 55))),
+    'xmas': dict(acc=(232, 62, 78), bar=(232, 62, 78), track=(255, 255, 255, 85),
+                 title=WHITE, sub=(255, 232, 200), text=(255, 248, 238), low=(255, 232, 200), shadow=(40, 20, 60, 170),
+                 box=(92, 28, 60), box_a=150, line=(255, 214, 140, 240), num=WHITE, lab=(255, 214, 180), off=(200, 190, 220),
+                 tag=(206, 44, 58, 250), tagtext=WHITE, tagsub=(255, 214, 214),
+                 glow=(255, 214, 150), shade=((25, 10, 50, 0), (25, 10, 50, 80))),
 }
 
 
@@ -248,6 +256,8 @@ def render_book(name, book, stamp):
     species = list(L.SPECIES)
     own = {}
     for sp, gr, dt, *_ in book:
+        if sp not in L.SPECIES:                          # 🎄 시즌 몽글이는 시즌 도감에
+            continue
         c, first = own.get((sp, gr), (0, dt))
         own[(sp, gr)] = (c + 1, min(first, dt) if first else dt)
     got = len(own)
@@ -331,6 +341,110 @@ def render_book(name, book, stamp):
     return _png(img)
 
 
+# ── 🎄 시즌 도감 ────────────────────────────────────────
+SEASONS = [('크리스마스', '12/9 ~ 1/6', list(L.XMAS))]     # 새 시즌이 생기면 여기에 한 줄씩
+
+
+@heavy
+def render_season(name, book, stamp):
+    '''시즌 몽글이 도감 — 시즌마다 한 줄 (7칸). book: [(species, grade, date, pet_name, …)]'''
+    own = {}
+    for sp, gr, dt, *_ in book:
+        if sp in L.XMAS:
+            c, first = own.get(sp, (0, dt))
+            own[sp] = (c + 1, min(first, dt) if first else dt)
+    total = sum(len(s[2]) for s in SEASONS)
+    got = len(own)
+    CW, CH, GAP = 142, 186, 12
+    H = 250 + len(SEASONS) * 290 + 150
+    img = _background(H, 77)
+    _glow(img, W - 160, 40, 220, (230, 120, 140), 60, 60)
+    d = ImageDraw.Draw(img, 'RGBA')
+    try:
+        em = Image.open(os.path.join(os.path.dirname(__file__), '..', 'board', 'emblem.png')).convert('RGBA')
+        eh = 120
+        em = em.resize((int(em.width * eh / em.height), eh), Image.LANCZOS)
+        _glow(img, 50 + em.width / 2, 40 + eh / 2, eh // 2, (90, 170, 255), 100, 20)
+        img.paste(em, (50, 40), em)
+        hx = 50 + em.width + 30
+    except Exception:
+        hx = 60
+    d = ImageDraw.Draw(img, 'RGBA')
+    d.text((hx, 54), _fit(d, f'{name}님의 시즌 도감', _font(_FONT_BOLD, 44), 640), font=_font(_FONT_BOLD, 44), fill=WHITE)
+    d.text((hx, 116), f'그 계절에만 만날 수 있는 특별한 몽글이 · 총 {sum(c for c, _ in own.values())}마리 완성',
+           font=_font(_FONT_MED, 21), fill=(220, 200, 220))
+    bf, sf = _font(_FONT_BOLD, 54), _font(_FONT_MED, 26)
+    t, t2 = str(got), f' / {total}'
+    d.text((W - 60 - d.textlength(t2, font=sf) - d.textlength(t, font=bf), 44), t, font=bf, fill=(255, 140, 140))
+    d.text((W - 60 - d.textlength(t2, font=sf), 66), t2, font=sf, fill=(200, 190, 215))
+    pt = f'시즌 도감 {got * 100 // max(1, total)}%'
+    d.text((W - 60 - d.textlength(pt, font=_font(_FONT_MED, 18)), 112), pt, font=_font(_FONT_MED, 18), fill=(200, 190, 215))
+    d.rounded_rectangle([50, 176, W - 50, 190], radius=7, fill=(255, 255, 255, 30))
+    if got:
+        d.rounded_rectangle([50, 176, 50 + max(14, (W - 100) * got / total), 190], radius=7, fill=(240, 110, 100))
+    tag_f, date_f, nm_f, cnt_f = _font(_FONT_BOLD, 14), _font(_FONT_MED, 13), _font(_FONT_BOLD, 16), _font(_FONT_BOLD, 14)
+    red = GRADE_COLOR[L.XMAS_GRADE]
+    y0 = 222
+    for title, period, sps in SEASONS:
+        box = [50, y0, W - 50, y0 + 270]
+        _glass(img, box, r=24, a=150, line=90, fill=(60, 30, 70))
+        d = ImageDraw.Draw(img, 'RGBA')
+        pf = _font(_FONT_BOLD, 22)
+        pw = d.textlength(title, font=pf) + 36
+        d.rounded_rectangle([76, y0 + 20, 76 + pw, y0 + 58], radius=12, fill=(206, 60, 70))
+        d.rounded_rectangle([76 + pw * .55, y0 + 20, 76 + pw, y0 + 58], radius=12, fill=(70, 150, 100))
+        d.rectangle([76 + pw * .55, y0 + 20, 76 + pw * .55 + 14, y0 + 58], fill=(70, 150, 100))
+        d.text((94, y0 + 26), title, font=pf, fill=WHITE)
+        d.text((76 + pw + 16, y0 + 30), period, font=_font(_FONT_MED, 17), fill=(220, 210, 230))
+        n = sum(1 for s in sps if s in own)
+        c = f'{n} / {len(sps)}'
+        d.text((W - 76 - d.textlength(c, font=_font(_FONT_BOLD, 20)), y0 + 28), c, font=_font(_FONT_BOLD, 20), fill=GOLD)
+        x0 = (W - (len(sps) * CW + (len(sps) - 1) * GAP)) / 2
+        cy = y0 + 72
+        for i, sp in enumerate(sps):
+            x = x0 + i * (CW + GAP)
+            o = own.get(sp)
+            pic = _img(f'{sp}_{L.XMAS_GRADE}', 112)
+            nm = L.SPECIES.get(sp[2:], sp)
+            if o:
+                _glow(img, x + CW / 2, cy + CH / 2, CW // 2, red, 70, 14)
+                d = ImageDraw.Draw(img, 'RGBA')
+                d.rounded_rectangle([x, cy, x + CW, cy + CH], radius=18, fill=(255, 250, 246), outline=red, width=4)
+                img.paste(pic, (int(x + (CW - 112) / 2), cy + 30), pic)
+                d = ImageDraw.Draw(img, 'RGBA')
+                _pill(d, x + 8, cy + 8, '시즌 레어', tag_f, red + (255,), WHITE, pad=8, h=22)
+                if o[0] > 1:
+                    t = f'×{o[0]}'
+                    w = d.textlength(t, font=cnt_f) + 14
+                    d.rounded_rectangle([x + CW - 8 - w, cy + 8, x + CW - 8, cy + 30], radius=11, fill=(43, 53, 87))
+                    d.text((x + CW - 1 - w, cy + 10), t, font=cnt_f, fill=WHITE)
+                d.text((x + (CW - d.textlength(nm, font=nm_f)) / 2, cy + CH - 46), nm, font=nm_f, fill=(70, 50, 60))
+                t = f'{o[1][4:6]}/{o[1][6:8]} 첫 획득' if len(o[1]) == 8 else ''
+                d.text((x + (CW - d.textlength(t, font=date_f)) / 2, cy + CH - 24), t, font=date_f, fill=(160, 126, 110))
+            else:
+                _glass(img, [x, cy, x + CW, cy + CH], r=18, a=60, line=55, fill=(255, 255, 255))
+                sil = Image.new('RGBA', pic.size, (230, 225, 255, 0))
+                sil.putalpha(pic.getchannel('A').point(lambda v: v * 40 // 255))
+                img.paste(sil, (int(x + (CW - 112) / 2), cy + 30), sil)
+                d = ImageDraw.Draw(img, 'RGBA')
+                _pill(d, x + 8, cy + 8, '시즌 레어', tag_f, (255, 255, 255, 46), (200, 195, 220), pad=8, h=22)
+                d.text((x + (CW - d.textlength(nm, font=nm_f)) / 2, cy + CH - 46), nm, font=nm_f, fill=(200, 200, 225))
+                d.text((x + (CW - d.textlength('???', font=date_f)) / 2, cy + CH - 24), '???', font=date_f, fill=(140, 140, 170))
+        y0 += 290
+    # 다음 시즌
+    d = ImageDraw.Draw(img, 'RGBA')
+    by = y0 + 4
+    for xx in range(50, W - 50, 18):
+        d.line([(xx, by), (xx + 9, by)], fill=(255, 255, 255, 70), width=2)
+        d.line([(xx, by + 84), (xx + 9, by + 84)], fill=(255, 255, 255, 70), width=2)
+    d.text((80, by + 16), '다음 시즌을 기다려요', font=_font(_FONT_BOLD, 22), fill=WHITE)
+    d.text((80, by + 48), '새 시즌이 열리면 이 아래에 한 줄씩 추가돼요', font=_font(_FONT_MED, 17), fill=(190, 200, 225))
+    ff = _font(_FONT_MED, 16)
+    d.text((56, H - 44), '시즌 몽글이는 상점의 시즌 알에서 중복 없이 나와요 · 흐린 칸 = 아직 못 만난 친구', font=ff, fill=(142, 163, 199))
+    d.text((W - 56 - d.textlength(f'{stamp} 기준', font=ff), H - 44), f'{stamp} 기준', font=ff, fill=(142, 163, 199))
+    return _png(img)
+
+
 # ── 몽글이 농장 ─────────────────────────────────────────
 FW, FH = 1600, 900
 # 자리 10곳 (발 위치 x, y, 그림 크기) — 좋은 자리(앞줄 가운데)부터. 높은 등급이 앞자리
@@ -338,7 +452,8 @@ FARM_SLOTS = [(727, 762, 210), (373, 708, 195), (1100, 642, 188), (833, 552, 172
               (191, 554, 168), (1263, 466, 152), (986, 432, 146), (689, 432, 146), (416, 442, 146)]
 _SLOTS_HIGH = [(x, y - 60, z) for x, y, z in FARM_SLOTS]     # 섬 모양 배경은 조금 위로
 # 배경마다 자리를 따로 정하고 싶으면 여기에 (없으면 FARM_SLOTS). 예: 'sky': [(x, y, 크기), … 10개]
-FARM_SLOTS_BY = {'sky': _SLOTS_HIGH, 'star': _SLOTS_HIGH}
+FARM_SLOTS_BY = {'sky': _SLOTS_HIGH, 'star': _SLOTS_HIGH,
+                 'xmas': [(x, y - 50, z) for x, y, z in FARM_SLOTS]}
 
 
 # 농장 제목 간판 — 배경별 (채움, 테두리, 제목, 부제, 뒤 빛)
@@ -350,6 +465,7 @@ FARM_TITLE = {
     'sky': ((255, 255, 255, 230), (140, 200, 240, 255), (60, 110, 170), (100, 140, 180), (200, 235, 255)),
     'star': ((52, 40, 120, 220), (190, 160, 255, 255), (255, 255, 255), (210, 200, 250), (170, 130, 255)),
     'sea': ((230, 252, 255, 225), (80, 210, 225, 255), (20, 100, 130), (60, 130, 150), (150, 240, 250)),
+    'xmas': ((255, 250, 244, 236), (196, 36, 52, 255), (170, 28, 42), (46, 112, 72), (255, 214, 150)),
 }
 
 

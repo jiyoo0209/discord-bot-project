@@ -156,7 +156,7 @@ def render_rank(rows, stamp):
                 bx, bw = 400, 520
                 d.rounded_rectangle([bx, ry + 28, bx + bw, ry + 44], radius=8, fill=(255, 255, 255, 22))
                 cur = bx
-                for g in L.GRADES + L.HIDDEN_GRADES:
+                for g in L.GRADES + L.HIDDEN_GRADES + [L.XMAS_GRADE]:
                     c = cnt.get(g, 0)
                     if not c:
                         continue

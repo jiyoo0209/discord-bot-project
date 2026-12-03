@@ -10,6 +10,7 @@ from discord.ext import commands
 
 from board.board import request_update   # 이미지 대시보드 자동 갱신
 from pet.pet import grant as pet_grant   # 마커농장 먹이 (밥·특식)
+from pet.raid import on_check as raid_check   # ❄️ 꽁꽁이 토벌 눈덩이 (시즌 중에만)
 from sheet.sheet import (
     add_points, add_deny_reason, get_user_by_discord,
     get_incomplete_members, get_week_daily_points, add_deny_weeks,
@@ -99,6 +100,7 @@ class Quest(commands.Cog):
         request_update(1, 2)
         if 점수 > 0:
             pet_grant('rice', known)   # 그날 첫 체크(0점 제외) → 밥 1개
+        raid_check(known, 점수, pdate)
         ds = str(pdate)
         head = f'**{점수}점** 체크' + (f' ({ds[4:6]}/{ds[6:8]} 소급)' if 날짜 else '')
         await interaction.followup.send(head + '\n' + _fmt_result(known, unknown),
