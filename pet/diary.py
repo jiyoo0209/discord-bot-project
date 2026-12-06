@@ -1,7 +1,7 @@
 '''
 * 📔 몽글이 일지 — 하루 한 장 (펫 스레드에 임베드 1개를 계속 고쳐 씀)
-*   오늘의 숙제: 길퀘 체크 · 씻기기 · 밥/특식 · 통화 30분(금빛 로딩바 · 깐부와 함께 횟수/시각) · 간식 받기/주기 · 농장 좋아요
-*   오늘의 소식: 자라기 · 알 깨짐 · 구매 · 깜짝 이벤트처럼 특별한 일 (시간순, 최근 위)
+*   오늘의 숙제: 길퀘 체크 · 씻기기 · 통화 30분(금빛 로딩바 · 깐부와 함께 횟수/시각) · 간식 받기/주기 · 농장 좋아요
+*   오늘의 소식: 밥/특식 · 자라기 · 알 깨짐 · 구매 · 깜짝 이벤트처럼 특별한 일 (시간순, 최근 위)
 *   자정: 어제 일지 메시지는 지우고 새 하루 일지 · 지난 일지는 [📅 지난 일지]로 최근 25일까지 주인만 (나만 보기)
 *   기록: 시트 pet 탭 diary 칸 (JSON {날짜: 하루 기록}) — 펫 저장할 때 같이 저장
 *   색 포인트: 봇 전용 이모지 (pet/diary_emoji/*.png) — 처음 켤 때 한 번 올림 · 실패하면 기본 이모지로
@@ -18,7 +18,7 @@ from pet import logic as L
 KEEP_DAYS = 26               # 오늘 + 지난 25일 (디스코드 선택 목록 최대 25개)
 NEWS_MAX = 8                 # 하루 소식은 최근 8개까지
 NEWS_LEN = 120
-HOMEWORK = 7
+HOMEWORK = 6
 COLOR = {'normal': 0xf2a65a, 'done': 0x43b581, 'special': 0xf0c674}
 EMOJI_DIR = os.path.join(os.path.dirname(__file__), 'diary_emoji')
 EMOJI = {}                   # 이름 → '<:이름:ID>' (봇 전용 이모지)
@@ -161,8 +161,6 @@ def homework(d, farms):
     rows = []
     rows.append((d['check'] >= 1, f"길퀘 체크 **{min(1, d['check'])}/1**" + (f" · 🪙 **+{L.POINT['check']}P**" if d['check'] else '')))
     rows.append((d['wash'] >= 1, f"씻기기 **{min(1, d['wash'])}/1**"))
-    food = ' · '.join(x for x in (f"밥 {d['rice']}" if d['rice'] else '', f"특식 {d['special']}" if d['special'] else '') if x) or '0'
-    rows.append((d['rice'] + d['special'] >= 1, f'밥 · 특식 주기 **{food}**'))
     rows.append((d['voice'] >= L.PLAY_DAY_MAX, f"통화 {L.PLAY_MIN}분 **{d['voice']}/{L.PLAY_DAY_MAX}**"
                  + (f" · 🪙 **+{d['voice_p']}P**" if d['voice_p'] else '')))
     names = [x for x in d['sin'] if x]
@@ -188,7 +186,7 @@ def build(p, date, d, farms, today=True, bot_icon=None):
     lines = [f'**{word}의 숙제**']
     for i, (ok, text) in enumerate(rows):
         lines.append(f'{_mark(ok)} {text}')
-        if i == 3:                                   # 통화 줄 아래: 로딩바 · 깐부
+        if i == 2:                                   # 통화 줄 아래: 로딩바 · 깐부
             lines.append(bar(d['voice']))
             if d['bud']:
                 lines.append(f"💞 └ 그중 깐부와 함께 **{d['bud']}회** ⚡")

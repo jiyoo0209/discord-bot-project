@@ -780,7 +780,9 @@ class Pet(commands.Cog):
                 await interaction.response.send_message(msg, ephemeral=True)
                 return
             await interaction.response.send_message(f'{EMOJI[action]} {DONE_TEXT[action]}! {msg}', ephemeral=True)
-            DY.day(p, today)[action] += 1                       # 📔 숙제 (밥 · 특식 · 씻기기)
+            DY.day(p, today)[action] += 1                       # 📔 씻기기는 숙제 · 밥/특식은 오늘의 소식
+            if action in ('rice', 'special'):
+                DY.news(p, f"{EMOJI[action]} {DONE_TEXT[action]} (+{gain})")
             self.touch(p['user_name'])
             back = msg.split('(다 자라고', 1)
             if len(back) > 1:
