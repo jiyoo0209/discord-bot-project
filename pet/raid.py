@@ -252,6 +252,8 @@ class XmasSeason(commands.Cog):
         if n:
             td[kind + '_n'] = td.get(kind + '_n', 0) + n
         self.dirty = True
+        if P._cog:
+            P._cog.diary_mark(name)              # 📔 일지의 눈덩이 줄
 
     def on_check(self, names, score, pdate):
         d = str(pdate)
@@ -308,6 +310,8 @@ class XmasSeason(commands.Cog):
         u['dmg'] += amount
         self.state['day_dmg'] += amount
         self.dirty = self.img_dirty = True
+        if P._cog:
+            P._cog.diary_mark(u['name'])
 
     def who(self, user):
         pc = P._cog

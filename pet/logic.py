@@ -142,7 +142,7 @@ FIELDS = ['user_name', 'discord_id', 'species', 'stage', 'exp', 'grade',
           'common_streak', 'since_legend', 'total_raised', 'msg_id', 'thread_id',
           'buddy', 'buddy_date', 'bonus_upto', 'point', 'pet_name', 'bg', 'bg_own',
           'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own',
-          'xmas_egg', 'xmas_got', 'gift_egg']
+          'xmas_egg', 'xmas_got', 'gift_egg', 'diary', 'diary_msg', 'diary_clean']
 INT_FIELDS = {'xmas_egg', 'bonus_upto', 'point', 'likes', 'rename_cnt', 'luck', 'stage', 'exp', 'rice', 'special', 'play', 'play_min', 'play_given', 'snack_cnt',
               'q_wash', 'q_snack', 'q_special', 'common_streak', 'since_legend', 'total_raised'}
 
@@ -172,7 +172,7 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
     p.update(species='', stage=1, egg_date=today, last_care=today)
     if prev:   # 이름(pet_name)만 새로 — 포인트·배경·먹이·이름 변경권·천장 기록은 이어감
         for f in ('rice', 'special', 'point', 'bg', 'bg_own', 'farm_msg', 'likes', 'like_date', 'like_list', 'farm_pets', 'rename_cnt', 'luck', 'sp_charm', 'farm_bg', 'farm_bg_own',
-                  'xmas_egg', 'xmas_got', 'gift_egg', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
+                  'xmas_egg', 'xmas_got', 'gift_egg', 'diary', 'diary_msg', 'diary_clean', 'rice_date', 'wash_date', 'play_date', 'play_min', 'play_given',
                   'snack_date', 'snack_cnt', 'given_date', 'given_list', 'common_streak', 'since_legend',
                   'total_raised', 'msg_id', 'thread_id', 'buddy', 'buddy_date', 'bonus_upto'):
             p[f] = prev[f]

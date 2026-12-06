@@ -28,6 +28,7 @@ from pet import logic as L
 from pet import store
 from pet.store import load_pets, save_pet, load_book, add_book, set_book_name
 from pet.render import render_card, render_book, render_farm, render_season, img_name
+from pet import diary as DY
 from config.guild_config import get_setting, set_setting
 from util.memory import run_heavy
 
@@ -156,6 +157,7 @@ class Pet(commands.Cog):
         self.ready = False
         self.last_day = None
         self.card_kick = asyncio.Event()  # 카드가 바뀌면 바로 깨워서 다시 그림 (3초 기다리지 않음)
+        self.diary_dirty = set()          # 📔 하루 일지를 다시 써야 하는 펫
         self.book_cache = {}              # (닉네임, 'basic'/'season') → (도감 내용, 그림) — 바뀌었을 때만 다시 그림
 
     async def cog_load(self):
@@ -164,6 +166,7 @@ class Pet(commands.Cog):
         self.bot.add_view(PetView())
         self.bot.add_view(LegacyView())
         self.bot.add_view(FarmView())
+        self.bot.add_view(DY.DiaryView())
         asyncio.create_task(self._load())
 
     async def cog_unload(self):
@@ -171,8 +174,9 @@ class Pet(commands.Cog):
         _cog = None
         for t in (self.flush, self.voice_tick):
             t.cancel()
-        if getattr(self, '_card_task', None):
-            self._card_task.cancel()
+        for t in ('_card_task', '_diary_task'):
+            if getattr(self, t, None):
+                getattr(self, t).cancel()
 
     async def _load(self):
         try:
@@ -195,6 +199,7 @@ class Pet(commands.Cog):
         self.flush.start()
         self.voice_tick.start()
         self._card_task = asyncio.create_task(self.card_worker())
+        self._diary_task = asyncio.create_task(self.diary_worker())
 
     async def _load_ids(self):
         users = (await asyncio.to_thread(get_dashboard_records))[0]
@@ -226,6 +231,10 @@ class Pet(commands.Cog):
 
     def touch(self, name, card=True):
         self.dirty.add(name)
+        p = self.pets.get(name)
+        if p:
+            DY.observe(p)                 # 📔 오늘 모은 포인트
+            self.diary_dirty.add(name)
         if card:
             self.card_dirty.add(name)
             self.card_kick.set()
@@ -237,6 +246,7 @@ class Pet(commands.Cog):
         if today != self.last_day:           # 날이 바뀌면 씻기기·간식·새 알 버튼 상태가 바뀌므로 카드 전체 갱신
             self.last_day = today
             self.card_dirty |= set(self.pets)
+            self.diary_dirty |= set(self.pets)        # 📔 새 하루 일지
             self.card_kick.set()
         if self.card_dirty:
             self.card_kick.set()
@@ -244,8 +254,9 @@ class Pet(commands.Cog):
             self.dirty.discard(name)
             p = self.pets.get(name)
             if p:
+                DY.pack(p)
                 try:
-                    await asyncio.to_thread(save_pet, dict(p), self.row_of)
+                    await asyncio.to_thread(save_pet, {f: p.get(f, '') for f in L.FIELDS}, self.row_of)
                 except Exception as e:
                     print(f'[pet] 저장 실패({name}): {e}')
                     self.dirty.add(name)
@@ -446,7 +457,9 @@ class Pet(commands.Cog):
         self.touch(giver['user_name'], card=bool(got))
         self.like_dirty.add(target['user_name'])
         if got:
-            await self.log(giver, f"❤️ {target['user_name']}님 농장에 좋아요! 🪙 +{got}P (보유 {giver['point']}P)")
+            d = DY.day(giver)
+            d['like'] += 1
+            d['like_p'] += got
 
     @flush.before_loop
     async def _wait1(self):
@@ -485,13 +498,13 @@ class Pet(commands.Cog):
                     with_buddy = bool(bud) and str(bud['discord_id']).isdigit() and int(bud['discord_id']) in here
                     got = L.add_voice_minutes(p, VOICE_TICK * (L.BUDDY_BOOST if with_buddy else 1), today)
                     if got:
+                        d = DY.day(p, today)
+                        d['voice'] = p['play_given']
+                        d['voice_p'] += got * L.POINT['voice']
+                        if with_buddy:                     # 💞 깐부와 함께 — 깐부 추리 힌트 (이름은 비밀)
+                            d['bud'] += got
+                            d['bud_t'] = (d['bud_t'] + [datetime.now(KST).strftime('%H:%M')])[-24:]
                         self.touch(name)
-                        mins = L.PLAY_MIN // L.BUDDY_BOOST
-                        pt = got * L.POINT['voice']
-                        text = (f'🎧 깐부랑 같이 있어서 {mins}분만에 🪙 {pt}P를 얻었어요! ' if with_buddy
-                                else f'🎧 통화 {L.PLAY_MIN}분! 🪙 {pt}P를 얻었어요 ')
-                        text += f'(오늘 {p["play_given"]} / {L.PLAY_DAY_MAX} · 보유 {p["point"]}P)'
-                        await self.log(p, text)
                         raid.on_voice(name, got)
         if hot:
             raid.on_hot(hot, VOICE_TICK)
@@ -546,23 +559,122 @@ class Pet(commands.Cog):
                 else:
                     continue
                 if got:
+                    if kind == 'rice':
+                        DY.day(p)['check'] = 1                 # 📔 숙제
+                    else:
+                        DY.news(p, f'⚔️ 점령 참여! 🪙 +{got}P')
                     self.touch(p['user_name'])
-                    await self.log(p, f"🪙 {what}! {got}P를 받았어요 (보유 {p['point']}P)")
         asyncio.create_task(run())
 
     # ── 스레드 일지 ──
     async def log(self, p, text):
+        '''📔 오늘의 소식에 한 줄 (스레드에 새 메시지를 올리지 않고 하루 일지를 고쳐 씀)'''
+        special = any(w in text for w in ('알이 깨졌어요', '자랐어요', '도착했어요', '토벌 성공'))
+        DY.news(p, text, special)
+        self.diary_mark(p['user_name'])
+
+    # ── 📔 하루 일지 ──
+    def diary_mark(self, name):
+        self.diary_dirty.add(name)
+
+    def diary_owner(self, channel_id):
+        for p in self.pets.values():
+            if str(p.get('thread_id') or '') == str(channel_id):
+                return p
+        return None
+
+    def farm_count(self, name):
+        '''좋아요를 누를 수 있는 농장 수 (내 농장 빼고)'''
+        return sum(1 for n, q in self.pets.items() if n != name and str(q['farm_msg']).isdigit())
+
+    def bot_icon(self):
+        try:
+            return self.bot.user.display_avatar.url
+        except Exception:
+            return None
+
+    async def diary_worker(self):
+        await self.bot.wait_until_ready()
+        try:
+            await DY.ensure_emojis(self.bot)
+        except Exception as e:
+            print(f'[diary] 이모지 준비 오류: {e}')
+        self.diary_dirty |= set(self.pets)
+        cleaned = False
+        while True:
+            await asyncio.sleep(3)
+            for name in list(self.diary_dirty):
+                self.diary_dirty.discard(name)
+                try:
+                    await self.push_diary(name)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    print(f'[diary] 일지 갱신 실패({name}): {type(e).__name__} {e}')
+            if not cleaned:
+                cleaned = True
+                asyncio.create_task(self.clean_threads())
+
+    async def _thread(self, p):
         tid = str(p.get('thread_id') or '')
         if not tid.isdigit():
+            return None
+        th = self.bot.get_channel(int(tid)) or await self.bot.fetch_channel(int(tid))
+        if getattr(th, 'archived', False):
+            await th.edit(archived=False)
+        return th
+
+    async def push_diary(self, name):
+        p = self.pets.get(name)
+        if not p:
             return
-        try:
-            th = self.bot.get_channel(int(tid)) or await self.bot.fetch_channel(int(tid))
-            if getattr(th, 'archived', False):
-                await th.edit(archived=False)
-            now = datetime.now(KST).strftime('%m/%d %H:%M')
-            await th.send(f'-# {now}\n{text}', allowed_mentions=discord.AllowedMentions.none())
-        except Exception as e:
-            print(f'[pet] 일지 기록 실패({p["user_name"]}): {type(e).__name__} {e}')
+        th = await self._thread(p)
+        if th is None:
+            return
+        today = L.today_str()
+        d = DY.day(p, today)
+        from pet import raid
+        rc = raid._cog
+        d['snow'] = rc.users[name]['snow'] if rc and rc.earning() and name in rc.users else None
+        embed = DY.build(p, today, d, self.farm_count(name), True, self.bot_icon())
+        mid, mdate = (str(p.get('diary_msg') or '') + '::').split(':')[:2]
+        if mid.isdigit() and mdate == today:
+            try:
+                await th.get_partial_message(int(mid)).edit(embed=embed, view=DY.DiaryView())
+                return
+            except discord.NotFound:
+                pass
+        m = await th.send(embed=embed, view=DY.DiaryView(), allowed_mentions=discord.AllowedMentions.none())
+        p['diary_msg'] = f'{m.id}:{today}'
+        self.dirty.add(name)
+        if mid.isdigit():                                  # 어제 일지는 지움 (지난 일지 버튼으로 볼 수 있음)
+            try:
+                await th.get_partial_message(int(mid)).delete()
+            except Exception:
+                pass
+
+    async def clean_threads(self):
+        '''한 번만: 예전 방식으로 쌓인 일지 메시지 정리 (봇이 쓴 것만 · 오늘 일지는 남김)'''
+        me = self.bot.user
+        for name, p in list(self.pets.items()):
+            if p.get('diary_clean') == '1':
+                continue
+            try:
+                th = await self._thread(p)
+                if th is None:
+                    continue
+                keep = (str(p.get('diary_msg') or '') + ':').split(':')[0]
+                n = 0
+                async for m in th.history(limit=None, oldest_first=False):
+                    if m.author.id == me.id and str(m.id) != keep:
+                        await m.delete()
+                        n += 1
+                        await asyncio.sleep(0.5)
+                p['diary_clean'] = '1'
+                self.dirty.add(name)
+                print(f'[diary] {name} 지난 일지 메시지 {n}개 정리')
+            except Exception as e:
+                print(f'[diary] 정리 실패({name}): {type(e).__name__} {e}')
 
     async def after_events(self, p, events):
         sp = L.pet_title(p, reveal=True)
@@ -667,10 +779,11 @@ class Pet(commands.Cog):
                 await interaction.response.send_message(msg, ephemeral=True)
                 return
             await interaction.response.send_message(f'{EMOJI[action]} {DONE_TEXT[action]}! {msg}', ephemeral=True)
+            DY.day(p, today)[action] += 1                       # 📔 숙제 (밥 · 특식 · 씻기기)
             self.touch(p['user_name'])
             back = msg.split('(다 자라고', 1)
-            await self.log(p, f"{EMOJI[action]} **{p['user_name']}**님이 {DONE_TEXT[action]} (+{gain})"
-                              + (f"\n🪙 다 자라고{back[1].rstrip(')')} (보유 {p['point']}P)" if len(back) > 1 else ''))
+            if len(back) > 1:
+                await self.log(p, f"🪙 다 자라고{back[1].rstrip(')')}")
             await self.after_events(p, events)
             return
 
@@ -690,10 +803,14 @@ class Pet(commands.Cog):
             left = L.SNACK_GIVE_MAX - len(L.given_today(giver, today))
             await interaction.response.send_message(f"🍪 {p['user_name']}님의 펫에게 간식을 줬어요! {msg}\n"
                                                     f"-# 오늘 줄 수 있는 간식 {left}개 남음", ephemeral=True)
+            DY.day(p, today)['sin'].append(me)                     # 📔 간식 받기 · 주기
+            if me in self.pets:
+                DY.day(self.pets[me], today)['sout'].append(p['user_name'])
             self.touch(p['user_name'])
             if me in self.pets:
                 self.touch(me, card=False)
-            await self.log(p, f"🍪 **{me}**님이 간식을 줬어요 (+{gain})" + ('\n💖 기운을 차렸어요!' if was_sad else ''))
+            if was_sad:
+                await self.log(p, f'💖 {me}님의 간식으로 기운을 차렸어요!')
             await self.after_events(p, events)
             return
 
@@ -704,6 +821,7 @@ class Pet(commands.Cog):
             if not L.can_new_egg(p, today):
                 await interaction.response.send_message('다 자란 뒤에 새 알을 받을 수 있어요.', ephemeral=True)
                 return
+            DY.pack(p)                                           # 📔 일지 기록 이어가기
             new = L.new_egg(p['user_name'], p['discord_id'], today, prev=p)
             self.pets[p['user_name']] = new
             await interaction.response.send_message('🥚 새 알을 받았어요! 무엇이 태어날까요?', ephemeral=True)
@@ -913,7 +1031,8 @@ class Pet(commands.Cog):
                 self.by_msg[msg.id] = name
                 if did.isdigit():
                     self.ids[int(did)] = name
-                await asyncio.to_thread(save_pet, dict(p), self.row_of)
+                DY.pack(p)
+                await asyncio.to_thread(save_pet, {f: p.get(f, '') for f in L.FIELDS}, self.row_of)
                 await self.log(p, f'🥚 **{name}**님에게 수수께끼 알이 도착했어요! 무엇이 태어날까요?' if fresh
                                else f'📌 **{name}**님의 펫 카드를 다시 걸었어요')
                 made.append(name)
