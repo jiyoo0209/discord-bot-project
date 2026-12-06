@@ -155,6 +155,8 @@ class Pet(commands.Cog):
         self.by_farm = {}           # 농장 메시지 ID → 닉네임
         self.ready = False
         self.last_day = None
+        self.card_kick = asyncio.Event()  # 카드가 바뀌면 바로 깨워서 다시 그림 (3초 기다리지 않음)
+        self.book_cache = {}              # (닉네임, 'basic'/'season') → (도감 내용, 그림) — 바뀌었을 때만 다시 그림
 
     async def cog_load(self):
         global _cog
@@ -169,6 +171,8 @@ class Pet(commands.Cog):
         _cog = None
         for t in (self.flush, self.voice_tick):
             t.cancel()
+        if getattr(self, '_card_task', None):
+            self._card_task.cancel()
 
     async def _load(self):
         try:
@@ -190,6 +194,7 @@ class Pet(commands.Cog):
             return
         self.flush.start()
         self.voice_tick.start()
+        self._card_task = asyncio.create_task(self.card_worker())
 
     async def _load_ids(self):
         users = (await asyncio.to_thread(get_dashboard_records))[0]
@@ -223,6 +228,7 @@ class Pet(commands.Cog):
         self.dirty.add(name)
         if card:
             self.card_dirty.add(name)
+            self.card_kick.set()
 
     # ── 저장 · 카드 갱신 (3초마다 모아서) ──
     @tasks.loop(seconds=3)
@@ -231,6 +237,9 @@ class Pet(commands.Cog):
         if today != self.last_day:           # 날이 바뀌면 씻기기·간식·새 알 버튼 상태가 바뀌므로 카드 전체 갱신
             self.last_day = today
             self.card_dirty |= set(self.pets)
+            self.card_kick.set()
+        if self.card_dirty:
+            self.card_kick.set()
         for name in list(self.dirty):
             self.dirty.discard(name)
             p = self.pets.get(name)
@@ -242,13 +251,31 @@ class Pet(commands.Cog):
                     self.dirty.add(name)
                     break
         await self.flush_farm()
+
+    # ── 카드 다시 그리기 — 바뀌면 바로 (시트 저장을 기다리지 않음 · 한 장씩 차례로) ──
+    async def card_worker(self):
+        while True:
+            try:
+                await asyncio.wait_for(self.card_kick.wait(), timeout=3)
+            except asyncio.TimeoutError:
+                pass
+            self.card_kick.clear()
+            try:
+                await self.redraw_cards()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                print(f'[pet] 카드 갱신 오류: {type(e).__name__} {e}')
+
+    async def redraw_cards(self):
         if not self.card_dirty:
             return
         ch = self.bot.get_channel(FARM_CHANNEL_ID)
         if ch is None:
             return
-        for name in list(self.card_dirty)[:6]:   # 한 번에 6장까지 (나머지는 다음 차례)
-            self.card_dirty.discard(name)
+        today = L.today_str()
+        while self.card_dirty:
+            name = self.card_dirty.pop()
             p = self.pets.get(name)
             if not p or not str(p['msg_id']).isdigit():
                 continue
@@ -578,6 +605,7 @@ class Pet(commands.Cog):
                 p['bonus_upto'] = len(self.book[p['user_name']])
                 self.touch(p['user_name'])
                 self.farm_dirty.add(p['user_name'])
+                self.prerender_book(p['user_name'])                  # 📖 도감 미리 그려 두기
                 from pet import rank
                 rank.request()                                  # 🏆 도감 랭킹 다시 그리기 예약
                 await self.log(p, f'{star} **{L.GRADE_KO[v]} {sp}**로 다 자랐어요! 도감에 등록됐어요\n'
@@ -686,10 +714,33 @@ class Pet(commands.Cog):
         total = sum(len(L.grades_of(sp)) for sp in L.SPECIES)
         return basic, total, season
 
+    def _book_key(self, name, which):
+        book = self.book.get(name, [])
+        rows = [b for b in book if (b[0] in L.XMAS) == (which == 'season')]
+        return tuple(tuple(b[:4]) for b in book), rows
+
     async def book_png(self, name, which):
-        stamp = datetime.now(KST).strftime('%Y/%m/%d %H:%M')
-        book = list(self.book.get(name, []))
-        return await run_heavy(render_season if which == 'season' else render_book, name, book, stamp)
+        '''도감 그림 — 도감 내용이 그대로면 그려 둔 그림을 바로 씀'''
+        key, rows = self._book_key(name, which)
+        hit = self.book_cache.get((name, which))
+        if hit and hit[0] == key:
+            return hit[1]
+        last = max((str(b[2]) for b in rows), default='')
+        stamp = f'마지막 등록 {last[:4]}/{last[4:6]}/{last[6:8]}' if len(last) == 8 else '아직 등록된 몽글이가 없어요'
+        img = await run_heavy(render_season if which == 'season' else render_book, name, list(self.book.get(name, [])), stamp)
+        self.book_cache[(name, which)] = (key, img)
+        return img
+
+    def prerender_book(self, name):
+        '''도감이 바뀌었을 때 미리 그려 둠 (버튼을 누르면 바로 나오게)'''
+        async def go():
+            try:
+                await self.book_png(name, 'basic')
+                if any(b[0] in L.XMAS for b in self.book.get(name, [])):
+                    await self.book_png(name, 'season')
+            except Exception as e:
+                print(f'[pet] 도감 미리 그리기 실패({name}): {e}')
+        asyncio.create_task(go())
 
     def book_view(self, name, which):
         basic, total, season = self.book_counts(name)
@@ -705,20 +756,25 @@ class Pet(commands.Cog):
             async def go(i, key=key):
                 await i.response.defer()
                 png = await self.book_png(name, key)
-                await i.edit_original_response(attachments=[discord.File(io.BytesIO(png), filename='book.png')],
+                await i.edit_original_response(attachments=[discord.File(io.BytesIO(png), filename=img_name(png, 'book'))],
                                                view=self.book_view(name, key))
             b.callback = go
             v.add_item(b)
         return v if len(v.children) > 1 else None
 
     async def send_book(self, interaction, name, which):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        png = await self.book_png(name, which)
         kw = {}
         view = self.book_view(name, which)
         if view:
             kw['view'] = view
-        await interaction.followup.send(file=discord.File(io.BytesIO(png), filename='book.png'), ephemeral=True, **kw)
+        hit = self.book_cache.get((name, which))
+        if hit and hit[0] == self._book_key(name, which)[0]:   # 그려 둔 그림 → 바로 보냄
+            await interaction.response.send_message(
+                file=discord.File(io.BytesIO(hit[1]), filename=img_name(hit[1], 'book')), ephemeral=True, **kw)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        png = await self.book_png(name, which)
+        await interaction.followup.send(file=discord.File(io.BytesIO(png), filename=img_name(png, 'book')), ephemeral=True, **kw)
 
     # ── ✏️ 이름 변경권 — 지금 키우는 몽글이 / 다 키운 몽글이 중 골라서 이름 짓기 ──
     async def rename_menu(self, interaction, p):
@@ -790,6 +846,7 @@ class Pet(commands.Cog):
                 await interaction.followup.send('시트 저장에 실패했어요. 잠시 후 다시 해주세요. (변경권은 그대로예요)', ephemeral=True)
                 return
             book[i] = (sp, gr, dt, new, row)
+            self.prerender_book(owner)
             L.rename_farm_key(p, L.farm_key(sp, gr, old), L.farm_key(sp, gr, new), book)
             self.farm_dirty.add(owner)
             title = f"{L.GRADE_KO.get(gr, gr)} {L.sp_name(sp)}·{new}"

@@ -50,6 +50,14 @@ def _png(img):
     return buf.getvalue()
 
 
+def _jpg(img, q=85):
+    '''별 배경 그림 — PNG 보다 2~3배 작아서 디스코드에 빨리 올라감'''
+    buf = io.BytesIO()
+    img.convert('RGB').save(buf, 'JPEG', quality=q)
+    img.close()
+    return buf.getvalue()
+
+
 def _pill(d, x, y, text, font, fill, color, pad=16, h=40):
     w = d.textlength(text, font=font) + pad * 2
     d.rounded_rectangle([x, y, x + w, y + h], radius=h // 2, fill=fill)
@@ -252,7 +260,7 @@ def render_card(p, today, bg=None):
 # ── 도감 ────────────────────────────────────────────────
 @heavy
 def render_book(name, book, stamp):
-    '''book: [(species, grade, date, pet_name)] — 같은 칸 여러 번 = ×N'''
+    '''book: [(species, grade, date, pet_name)] — 같은 칸 여러 번 = ×N · stamp: 오른쪽 아래 글 (마지막 등록일)'''
     species = list(L.SPECIES)
     own = {}
     for sp, gr, dt, *_ in book:
@@ -337,8 +345,8 @@ def render_book(name, book, stamp):
                 d.text((x + (CELL_W - d.textlength('???', font=date_f)) / 2, y + CELL_H - 26), '???', font=date_f, fill=(108, 122, 152))
     ff = _font(_FONT_MED, 16)
     d.text((56, H - 44), '×숫자 = 같은 펫을 키운 횟수 · 어두운 칸 = 아직 못 만난 친구', font=ff, fill=(142, 163, 199))
-    d.text((W - 56 - d.textlength(f'{stamp} 기준', font=ff), H - 44), f'{stamp} 기준', font=ff, fill=(142, 163, 199))
-    return _png(img)
+    d.text((W - 56 - d.textlength(stamp, font=ff), H - 44), stamp, font=ff, fill=(142, 163, 199))
+    return _jpg(img)
 
 
 # ── 🎄 시즌 도감 ────────────────────────────────────────
@@ -441,8 +449,8 @@ def render_season(name, book, stamp):
     d.text((80, by + 48), '새 시즌이 열리면 이 아래에 한 줄씩 추가돼요', font=_font(_FONT_MED, 17), fill=(190, 200, 225))
     ff = _font(_FONT_MED, 16)
     d.text((56, H - 44), '시즌 몽글이는 상점의 시즌 알에서 중복 없이 나와요 · 흐린 칸 = 아직 못 만난 친구', font=ff, fill=(142, 163, 199))
-    d.text((W - 56 - d.textlength(f'{stamp} 기준', font=ff), H - 44), f'{stamp} 기준', font=ff, fill=(142, 163, 199))
-    return _png(img)
+    d.text((W - 56 - d.textlength(stamp, font=ff), H - 44), stamp, font=ff, fill=(142, 163, 199))
+    return _jpg(img)
 
 
 # ── 몽글이 농장 ─────────────────────────────────────────
