@@ -22,6 +22,7 @@ HOMEWORK = 7
 COLOR = {'normal': 0xf2a65a, 'done': 0x43b581, 'special': 0xf0c674}
 EMOJI_DIR = os.path.join(os.path.dirname(__file__), 'diary_emoji')
 EMOJI = {}                   # 이름 → '<:이름:ID>' (봇 전용 이모지)
+EP = 'mg2_'                  # 이모지 그림을 바꾸면 이 앞글자를 올림 (예전 것은 자동 삭제)
 WEEK = '월화수목금토일'
 
 
@@ -97,6 +98,13 @@ def news(p, text, special=False):
 async def ensure_emojis(bot):
     try:
         have = {e.name: e for e in await bot.fetch_application_emojis()}
+        files = {fn[:-4] for fn in os.listdir(EMOJI_DIR) if fn.endswith('.png')}
+        for name, e in list(have.items()):              # 예전 버전 이모지 정리
+            if name.startswith('mg') and name not in files:
+                try:
+                    await e.delete()
+                except Exception:
+                    pass
         for fn in sorted(os.listdir(EMOJI_DIR)):
             if not fn.endswith('.png'):
                 continue
@@ -117,13 +125,13 @@ def _e(name, fallback):
 
 def bar(n, total=L.PLAY_DAY_MAX):
     n = max(0, min(total, n))
-    if all(f'mg_bar{i:02d}_{f}' in EMOJI for i in range(total) for f in (0, 1)):
-        return ''.join(EMOJI[f'mg_bar{i:02d}_{1 if i < n else 0}'] for i in range(total))
+    if all(f'{EP}bar{i:02d}_{f}' in EMOJI for i in range(total) for f in (0, 1)):
+        return ''.join(EMOJI[f'{EP}bar{i:02d}_{1 if i < n else 0}'] for i in range(total))
     return '▰' * n + '▱' * (total - n)
 
 
 def _mark(done):
-    return _e('mg_done', '✅') if done else _e('mg_todo', '⬜')
+    return _e(f'{EP}done', '✅') if done else _e(f'{EP}todo', '⚪')
 
 
 def homework(d, farms):
