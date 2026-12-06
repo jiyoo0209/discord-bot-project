@@ -16,7 +16,6 @@ from util.dates import KST
 from pet import logic as L
 
 KEEP_DAYS = 26               # 오늘 + 지난 25일 (디스코드 선택 목록 최대 25개)
-NEWS_MAX = 8                 # 하루 소식은 최근 8개까지
 NEWS_LEN = 120
 HOMEWORK = 6
 COLOR = {'normal': 0xf2a65a, 'done': 0x43b581, 'special': 0xf0c674}
@@ -111,7 +110,7 @@ def observe(p):
 def news(p, text, special=False):
     d = day(p)
     t = ' '.join(str(text).split('\n')[0].split())
-    d['news'] = ([[_now().strftime('%H:%M'), t[:NEWS_LEN]]] + d['news'])[:NEWS_MAX]
+    d['news'] = [[_now().strftime('%H:%M'), t[:NEWS_LEN]]] + d['news']   # 하루 소식은 모두 보관
     if special:
         d['special_day'] = 1
 
@@ -193,9 +192,11 @@ def build(p, date, d, farms, today=True, bot_icon=None):
                 lines.append(f"-# 🕐 깐부와 함께 적립된 시각 · {' · '.join(d['bud_t'][-12:])} · 깐부는 비밀!")
     if d.get('snow') is not None:
         lines.append(f"❄️ 꽁꽁이 눈덩이 **{d['snow']:,}개**")
+    news_at = None
     if d['news']:
         lines.append('')
         lines.append(f'**{word}의 소식**')
+        news_at = len(lines)
         for hm, t in d['news']:
             lines.append(f'`{hm}` {t}')
     lines.append('')
@@ -207,6 +208,13 @@ def build(p, date, d, farms, today=True, bot_icon=None):
             tail += f" · ✨ 경험치 **{p['exp']}/{nxt}**"
     lines.append(tail)
     desc = '\n'.join(lines)
+    if len(desc) > 4000 and news_at is not None:     # 임베드 글자 한도(4,096) — 넘칠 때만 오래된 소식부터 접음
+        n = len(d['news'])
+        news = lines[news_at:news_at + n]
+        rest = lines[news_at + n:]
+        while news and len('\n'.join(lines[:news_at] + news + [f'-# …이전 소식 {n - len(news)}개'] + rest)) > 4000:
+            news.pop()
+        desc = '\n'.join(lines[:news_at] + news + [f'-# …이전 소식 {n - len(news)}개'] + rest)
     if len(desc) > 4000:
         desc = desc[:3990] + '\n…'
     e = discord.Embed(title=f'📔 {m}월 {dd}일 ({wd}) · {pet}의 하루', description=desc, colour=color)
