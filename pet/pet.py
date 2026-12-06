@@ -633,7 +633,9 @@ class Pet(commands.Cog):
             return
         today = L.today_str()
         d = DY.day(p, today)
-        DY.sync(p, d, today)                                 # 일지가 생기기 전에 한 숙제도 채움
+        givers = [q['user_name'] for q in list(self.pets.values()) + list(self.extra_givers.values())
+                  if q['user_name'] != name and name in L.given_today(q, today)]
+        DY.sync(p, d, today, givers)                         # 일지가 생기기 전에 한 숙제도 채움 (간식 준 사람 포함)
         from pet import raid
         rc = raid._cog
         d['snow'] = rc.users[name]['snow'] if rc and rc.earning() and name in rc.users else None

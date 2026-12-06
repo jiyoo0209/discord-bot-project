@@ -65,7 +65,7 @@ def day(p, date=None):
     return d
 
 
-def sync(p, d, today):
+def sync(p, d, today, givers=()):
     '''펫 기록에 남아 있는 오늘 숙제를 일지에 맞춤 (일지가 생기기 전에 한 것 · 재시작해도 빠지지 않게)'''
     if p.get('rice_date') == today:
         d['check'] = max(d['check'], 1)
@@ -78,6 +78,13 @@ def sync(p, d, today):
         n = int(p.get('snack_cnt') or 0)
         if n > len(d['sin']):
             d['sin'] = d['sin'] + [''] * (n - len(d['sin']))        # 누가 줬는지 모르는 간식 (일지 생기기 전)
+    for who in givers:                                    # 준 사람 기록(given_list)으로 이름 되살리기 · 재시작 후에도
+        if who in d['sin']:
+            continue
+        if '' in d['sin']:
+            d['sin'][d['sin'].index('')] = who
+        else:
+            d['sin'].append(who)
     for who in L.given_today(p, today):
         if who not in d['sout']:
             d['sout'].append(who)
