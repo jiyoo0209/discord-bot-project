@@ -627,8 +627,12 @@ class Pet(commands.Cog):
         # 주인 확인은 디스코드 계정 ID 로만 (닉네임은 누구나 바꿀 수 있어서 쓰지 않음)
         owner = str(p['discord_id']).isdigit() and str(p['discord_id']) == str(interaction.user.id)
 
-        if action == 'book':
-            await self.send_book(interaction, p['user_name'], 'basic')
+        if action == 'book':                 # 📖 도감은 내 것만 — 남의 카드에서 눌러도 내 도감이 열림
+            mine = p if owner else self.my_pet(interaction.user)
+            if not mine:
+                await interaction.response.send_message('도감은 내 것만 볼 수 있어요. 아직 내 펫이 없어요!', ephemeral=True)
+                return
+            await self.send_book(interaction, mine['user_name'], 'basic')
             return
 
         if action == 'rename':
