@@ -66,6 +66,28 @@ def day(p, date=None):
     return d
 
 
+def sync(p, d, today):
+    '''펫 기록에 남아 있는 오늘 숙제를 일지에 맞춤 (일지가 생기기 전에 한 것 · 재시작해도 빠지지 않게)'''
+    if p.get('rice_date') == today:
+        d['check'] = max(d['check'], 1)
+    if p.get('wash_date') == today:
+        d['wash'] = max(d['wash'], 1)
+    if p.get('play_date') == today:
+        d['voice'] = max(d['voice'], int(p.get('play_given') or 0))
+        d['voice_p'] = max(d['voice_p'], d['voice'] * L.POINT['voice'])
+    if p.get('snack_date') == today:
+        n = int(p.get('snack_cnt') or 0)
+        if n > len(d['sin']):
+            d['sin'] = d['sin'] + [''] * (n - len(d['sin']))        # 누가 줬는지 모르는 간식 (일지 생기기 전)
+    for who in L.given_today(p, today):
+        if who not in d['sout']:
+            d['sout'].append(who)
+    liked = len(L.liked_today(p, today))
+    if liked > d['like']:
+        d['like'], d['like_p'] = liked, max(d['like_p'], liked * L.POINT['like'])
+    d['earn'] = max(d['earn'], (L.POINT['check'] if d['check'] else 0) + d['voice_p'] + d['like_p'])
+
+
 def pack(p):
     '''시트에 저장할 문자열 (pet 탭 diary 칸)'''
     allx = _all(p)
@@ -143,8 +165,9 @@ def homework(d, farms):
     rows.append((d['rice'] + d['special'] >= 1, f'밥 · 특식 주기 **{food}**'))
     rows.append((d['voice'] >= L.PLAY_DAY_MAX, f"통화 {L.PLAY_MIN}분 **{d['voice']}/{L.PLAY_DAY_MAX}**"
                  + (f" · 🪙 **+{d['voice_p']}P**" if d['voice_p'] else '')))
+    names = [x for x in d['sin'] if x]
     rows.append((len(d['sin']) >= L.SNACK_RECV_MAX, f"간식 받기 **{len(d['sin'])}/{L.SNACK_RECV_MAX}**"
-                 + (' · ' + ', '.join(d['sin']) if d['sin'] else '')))
+                 + (' · ' + ', '.join(names) if names else '')))
     rows.append((len(d['sout']) >= L.SNACK_GIVE_MAX, f"간식 주기 **{len(d['sout'])}/{L.SNACK_GIVE_MAX}**"
                  + (' · ' + ', '.join(d['sout']) if d['sout'] else '')))
     rows.append((farms > 0 and d['like'] >= farms, f"농장 좋아요 누르기 **{d['like']}/{farms}**"

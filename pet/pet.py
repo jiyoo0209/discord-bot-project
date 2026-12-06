@@ -633,6 +633,7 @@ class Pet(commands.Cog):
             return
         today = L.today_str()
         d = DY.day(p, today)
+        DY.sync(p, d, today)                                 # 일지가 생기기 전에 한 숙제도 채움
         from pet import raid
         rc = raid._cog
         d['snow'] = rc.users[name]['snow'] if rc and rc.earning() and name in rc.users else None
