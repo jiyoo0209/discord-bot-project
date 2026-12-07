@@ -442,6 +442,10 @@ class Pet(commands.Cog):
         if not target:
             await interaction.response.send_message('이 농장 정보를 찾을 수 없어요.', ephemeral=True)
             return
+        if str(target['farm_msg']) != str(interaction.message.id):   # 농장 글 기록이 비었거나 어긋났으면 이 글로 되살림
+            print(f"[pet] 농장 글 기록 복구({name}): '{target['farm_msg']}' → {interaction.message.id}")
+            target['farm_msg'] = str(interaction.message.id)
+            self.dirty.add(name)
         me = self.sheet_ids.get(interaction.user.id)     # 부계정 방지 — 시트에 디스코드 ID 가 등록된 계정만
         giver = self.pets.get(me) if me else None
         if not giver:
@@ -586,6 +590,7 @@ class Pet(commands.Cog):
     def farm_count(self, name):
         '''좋아요를 누를 수 있는 농장 수 (내 농장 빼고) — 오늘 이미 누른 농장은 글이 없어져도 포함 (20/19 방지)'''
         farms = {n for n, q in self.pets.items() if n != name and str(q['farm_msg']).isdigit()}
+        farms |= {n for n in self.by_farm.values() if n != name and n in self.pets}   # 농장 글은 있는데 기록이 빈 경우도
         p = self.pets.get(name)
         if p:
             farms |= set(L.liked_today(p, L.today_str())) - {name}
