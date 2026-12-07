@@ -584,8 +584,12 @@ class Pet(commands.Cog):
         return None
 
     def farm_count(self, name):
-        '''좋아요를 누를 수 있는 농장 수 (내 농장 빼고)'''
-        return sum(1 for n, q in self.pets.items() if n != name and str(q['farm_msg']).isdigit())
+        '''좋아요를 누를 수 있는 농장 수 (내 농장 빼고) — 오늘 이미 누른 농장은 글이 없어져도 포함 (20/19 방지)'''
+        farms = {n for n, q in self.pets.items() if n != name and str(q['farm_msg']).isdigit()}
+        p = self.pets.get(name)
+        if p:
+            farms |= set(L.liked_today(p, L.today_str())) - {name}
+        return len(farms)
 
     def bot_icon(self):
         try:

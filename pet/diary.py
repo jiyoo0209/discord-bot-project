@@ -174,7 +174,7 @@ def homework(d, farms):
                  + (' · ' + ', '.join(names) if names else '')))
     rows.append((len(d['sout']) >= L.SNACK_GIVE_MAX, f"간식 주기 **{len(d['sout'])}/{L.SNACK_GIVE_MAX}**"
                  + (' · ' + ', '.join(d['sout']) if d['sout'] else '')))
-    rows.append((farms > 0 and d['like'] >= farms, f"농장 좋아요 누르기 **{d['like']}/{farms}**"
+    rows.append((farms > 0 and d['like'] >= farms, f"농장 좋아요 누르기 **{min(d['like'], farms) if farms else d['like']}/{farms}**"
                  + (f" · 🪙 **+{d['like_p']}P**" if d['like_p'] else '')))
     return sum(1 for ok, _ in rows if ok), rows
 
