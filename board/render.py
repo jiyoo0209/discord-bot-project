@@ -68,7 +68,7 @@ def _background(h, seed):
 
 def _soft_circle(img, cx, cy, r, color, a, blur):
     pad = blur * 3
-    lay = Image.new('RGBA', (r * 2 + pad * 2, r * 2 + pad * 2), (0, 0, 0, 0))
+    lay = Image.new('RGBA', (r * 2 + pad * 2, r * 2 + pad * 2), color + (0,))         # 투명 부분도 같은 색 — 흐리게 할 때 가장자리가 검게 번지지 않게
     ImageDraw.Draw(lay).ellipse([pad, pad, pad + r * 2, pad + r * 2], fill=color + (a,))
     lay = lay.filter(ImageFilter.GaussianBlur(blur))
     img.paste(lay, (int(cx - r - pad), int(cy - r - pad)), lay)
