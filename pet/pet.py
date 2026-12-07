@@ -600,7 +600,6 @@ class Pet(commands.Cog):
         except Exception as e:
             print(f'[diary] 이모지 준비 오류: {e}')
         self.diary_dirty |= set(self.pets)
-        cleaned = False
         while True:
             await asyncio.sleep(3)
             for name in list(self.diary_dirty):
@@ -611,9 +610,6 @@ class Pet(commands.Cog):
                     raise
                 except Exception as e:
                     print(f'[diary] 일지 갱신 실패({name}): {type(e).__name__} {e}')
-            if not cleaned:
-                cleaned = True
-                asyncio.create_task(self.clean_threads())
 
     async def _thread(self, p):
         tid = str(p.get('thread_id') or '')
@@ -655,29 +651,6 @@ class Pet(commands.Cog):
                 await th.get_partial_message(int(mid)).delete()
             except Exception:
                 pass
-
-    async def clean_threads(self):
-        '''한 번만: 예전 방식으로 쌓인 일지 메시지 정리 (봇이 쓴 것만 · 오늘 일지는 남김)'''
-        me = self.bot.user
-        for name, p in list(self.pets.items()):
-            if p.get('diary_clean') == '1':
-                continue
-            try:
-                th = await self._thread(p)
-                if th is None:
-                    continue
-                keep = (str(p.get('diary_msg') or '') + ':').split(':')[0]
-                n = 0
-                async for m in th.history(limit=None, oldest_first=False):
-                    if m.author.id == me.id and str(m.id) != keep:
-                        await m.delete()
-                        n += 1
-                        await asyncio.sleep(0.5)
-                p['diary_clean'] = '1'
-                self.dirty.add(name)
-                print(f'[diary] {name} 지난 일지 메시지 {n}개 정리')
-            except Exception as e:
-                print(f'[diary] 정리 실패({name}): {type(e).__name__} {e}')
 
     async def after_events(self, p, events):
         sp = L.pet_title(p, reveal=True)
