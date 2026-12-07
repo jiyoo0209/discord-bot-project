@@ -10,6 +10,7 @@
 *   [❄️ 눈덩이 던지기] 모은 눈덩이를 한 번에 → 데미지 · [🎒 내 눈덩이] 나만 보기
 *   체력 250,000 을 다 깎으면: 참여자(데미지 1 이상) 모두 카드 배경 성탄 밤하늘 + 농장 배경 구름 위 크리스마스 마을 + 100P
 *                              기여도 1위 ★ 히든 확정 알 · 2위 프레스티지 이상 확정 알 · 3위 레전더리 이상 확정 알
+*                              동점은 같은 등수 (공동 1위 모두 히든) · 다음 등수는 인원만큼 건너뜀 — 1위 2명이면 다음은 3위, 3명 이상이면 2·3위 없음
 *   기록: 시트 raid 탭 (길드원 1줄 + _state 1줄) — 2분마다 한 번에 저장 · 그때 바뀐 게 있으면 그림 2장도 다시 그림
 '''
 import io
@@ -215,10 +216,19 @@ class XmasSeason(commands.Cog):
         rows.sort(key=lambda r: (-r[1], r[0]))
         return rows
 
+    def places(self):
+        '''[(등수, 이름, 데미지)] — 동점은 같은 등수, 다음 등수는 그 인원만큼 건너뜀 (1·1·3위)'''
+        rows = self.ranking()
+        out = []
+        for i, (n, dmg) in enumerate(rows):
+            rk = out[-1][0] if out and out[-1][2] == dmg else i + 1
+            out.append((rk, n, dmg))
+        return out
+
     def rank_of(self, name):
-        for i, (n, _) in enumerate(self.ranking(), 1):
+        for rk, n, _ in self.places():
             if n == name:
-                return i
+                return rk
         return 0
 
     def user(self, name):
@@ -409,7 +419,7 @@ class XmasSeason(commands.Cog):
         if self.state['win']:
             return
         self.state['win'] = _now().strftime('%Y%m%d %H:%M')
-        self.state['top'] = [n for n, _ in self.ranking()[:3]]
+        self.state['top'] = [[n, rk] for rk, n, _ in self.places() if rk <= 3]   # 공동 1위면 모두 히든 · 다음 등수는 건너뜀
         self._log('party', '꽁꽁이', ' 토벌 성공!', 0)
         self.dirty = self.img_dirty = True
         print(f"[raid] 꽁꽁이 토벌 성공 — TOP3 {self.state['top']}")
@@ -417,7 +427,7 @@ class XmasSeason(commands.Cog):
         ch = self.bot.get_channel(RAID_CHANNEL_ID)
         if ch:
             medal = ['🥇', '🥈', '🥉']
-            top = ' · '.join(f'{medal[i]} **{n}** ({L.GIFT_EGG[TOP_GIFT[i]]})' for i, n in enumerate(self.state['top']))
+            top = ' · '.join(f'{medal[rk - 1]} **{n}** ({L.GIFT_EGG[TOP_GIFT[rk - 1]]})' for n, rk in self.state['top'])
             part = sum(1 for u in self.users.values() if u['dmg'] > 0)
             try:
                 await ch.send(f'🎉 **꽁꽁이 토벌 성공!** 길드원 모두 고생했어요!\n'
@@ -433,7 +443,7 @@ class XmasSeason(commands.Cog):
         pc = P._cog
         if self.state['paid'] or pc is None or not pc.ready:
             return
-        top = self.state['top']
+        top = {n: rk for n, rk in self.state['top']}
         for name, u in self.users.items():
             p = pc.pets.get(name)
             if u['dmg'] <= 0 or not p:
@@ -447,9 +457,10 @@ class XmasSeason(commands.Cog):
             p['point'] += REWARD_POINT
             extra = ''
             if name in top:
-                i = top.index(name)
+                i = top[name] - 1
+                joint = sum(1 for r in top.values() if r == top[name]) > 1
                 p['gift_egg'] = TOP_GIFT[i]
-                extra = f"\n🏆 기여도 {i + 1}위 보상: **{L.GIFT_EGG[TOP_GIFT[i]]}**" + (
+                extra = f"\n🏆 기여도 {'공동 ' if joint else ''}{i + 1}위 보상: **{L.GIFT_EGG[TOP_GIFT[i]]}**" + (
                     ' (알이 깨질 때)' if i == 0 else ' (다 자랄 때)')
             pc.touch(name)
             await pc.log(p, f'🎉 **꽁꽁이 토벌 성공!** 보상: 🖼️ 카드 배경 성탄 밤하늘 · 🏡 농장 배경 구름 위 크리스마스 마을 · '

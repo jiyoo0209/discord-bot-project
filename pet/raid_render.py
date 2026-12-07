@@ -125,10 +125,13 @@ def render_status(s):
     rows = s['ranking'][:len(L['tr'])]
     nf, vf, kf = _font(_FONT_BOLD, 18), _font(_FONT_BOLD, 18), _font(_FONT_BOLD, 15)
     top = rows[0][1] if rows else 1
+    rk = 0
     for i, (name, dmg) in enumerate(rows):
+        if i == 0 or dmg != rows[i - 1][1]:              # 동점은 같은 등수 (1·1·3위)
+            rk = i + 1
         rx0, ry0, rx1, ry1 = L['rk'][i]
-        d.ellipse([rx0, ry0, rx1, ry1], fill=MEDAL[i])
-        d.text(((rx0 + rx1) / 2, (ry0 + ry1) / 2), str(i + 1), font=kf, fill=(26, 32, 64), anchor='mm')
+        d.ellipse([rx0, ry0, rx1, ry1], fill=MEDAL[rk - 1])
+        d.text(((rx0 + rx1) / 2, (ry0 + ry1) / 2), str(rk), font=kf, fill=(26, 32, 64), anchor='mm')
         tx0, ty0, tx1, ty1 = L['tn'][i]
         d.text((tx0, (ty0 + ty1) / 2), _fit(d, name, nf, tx1 - tx0), font=nf, fill=WHITE, anchor='lm')
         bx0, by0, bx1, by1 = L['tbar'][i]
