@@ -21,7 +21,8 @@ GRADE_KO = {'common': '일반', 'rare': '레어', 'unique': '유니크',
             'legendary': '레전더리', 'prestige': '프레스티지', 'mythology': '미솔로지'}
 PROB_BASE = [45, 28, 15, 7, 4, 1]     # 등급 확률 (%) — 모두 같음
 PROB_LUCK = [30, 30, 20, 11, 6, 3]    # 🧪 행운 포션을 가진 채로 다 자라면 (레전더리 이상 12% → 20%)
-SPECIES_CHARM = 35                    # ⚗️ 종류 포션: 알이 깨질 때 고른 종이 나올 확률 (%) — 히든 3% 는 그대로
+SPECIES_CHARM = (35, 60)              # ⚗️ 종류 포션: 알이 깨질 때 고른 종이 나올 확률 (%) — 깨질 때마다 이 사이에서 랜덤 · 히든 3% 는 그대로
+CHARM_TXT = f'{SPECIES_CHARM[0]}~{SPECIES_CHARM[1]}%'
 PITY_COMMON = 3                       # 일반 연속 N번 → 다음은 레어 이상
 PITY_LEGEND = 10                      # N마리 동안 레전더리 이상 없음 → 다음은 레전더리 이상
 
@@ -181,11 +182,11 @@ def new_egg(name, discord_id, today, prev=None, rnd=random):
 
 def roll_species(rnd=random, pick=''):
     '''알이 깨질 때(2단계) 종 결정 — 히든 HIDDEN_RATE%, 나머지는 일반 종이 똑같이.
-    pick(⚗️ 종류 포션)이 있으면 히든이 아닐 때 SPECIES_CHARM% 로 그 종, 아니면 나머지 종 중에서'''
+    pick(⚗️ 종류 포션)이 있으면 히든이 아닐 때 SPECIES_CHARM 사이 랜덤 % 로 그 종, 아니면 나머지 종 중에서'''
     if rnd.random() * 100 < HIDDEN_RATE:
         return HIDDEN
     if pick in NORMAL_SPECIES:
-        if rnd.random() * 100 < SPECIES_CHARM:
+        if rnd.random() * 100 < rnd.randint(*SPECIES_CHARM):
             return pick
         return rnd.choice([s for s in NORMAL_SPECIES if s != pick])
     return rnd.choice(NORMAL_SPECIES)
@@ -247,7 +248,7 @@ def buy_charm(p, item, pick=''):
         return True, f"🧪 행운 포션을 샀어요! {when} 레전더리 이상 확률이 12% → 20%로 올라가요 (-{cost}P · 남은 {p['point']}P)"
     p['sp_charm'] = pick
     when = '지금 알이 깨질 때' if p['stage'] == 1 else '다음 알이 깨질 때'
-    return True, (f"⚗️ {SPECIES[pick]} 포션을 샀어요! {when} {SPECIES[pick]} 확률이 약 {SPECIES_CHARM}%로 올라가요 "
+    return True, (f"⚗️ {SPECIES[pick]} 포션을 샀어요! {when} {SPECIES[pick]} 확률이 {CHARM_TXT}로 올라가요 "
                   f"(-{cost}P · 남은 {p['point']}P)")
 
 

@@ -75,7 +75,7 @@ class ShopView(discord.ui.LayoutView):
             row(f"🍖 **특식** · **{L.PRICE['special']}P**\n-# 경험치 +{L.EXP['special']} · 최대 {L.STOCK_MAX['special']}개 보관", 'special', '구매', '🍖'),
             row(f"✏️ **이름 변경권** · **{L.PRICE['rename']}P**\n-# 지금 키우는 몽글이나 다 키운 몽글이에게 이름을! (예: 닥스훈트·태태) · 몽글이 카드의 [✏️] 버튼으로 사용", 'rename', '구매', '✏️'),
             row(f"🧪 **행운 포션** · **{L.PRICE['luck']}P**\n-# 가진 채로 몽글이가 다 자라면 레전더리 이상 12% → 20% · 1개만 보관 · 다 자랄 때 사용", 'luck', '구매', '🧪'),
-            row(f"⚗️ **종류 포션** · **{L.PRICE['sp_charm']}P**\n-# 원하는 종을 골라요 · 알이 깨질 때 그 종 확률 약 {L.SPECIES_CHARM}% (히든 제외) · 1개만 보관", 'sp_charm', '구매', '⚗️'),
+            row(f"⚗️ **종류 포션** · **{L.PRICE['sp_charm']}P**\n-# 원하는 종을 골라요 · 알이 깨질 때 그 종 확률 {L.CHARM_TXT} 랜덤 (히든 제외) · 1개만 보관", 'sp_charm', '구매', '⚗️'),
             discord.ui.Separator(),
             row(f"🪙 **포인트 모으기**\n-# 그날 첫 길퀘 체크 {L.POINT['check']}P · 점령 참여 {L.POINT['capture']}P · "
                 f"통화 {L.PLAY_MIN}분마다 {L.POINT['voice']}P (깐부와 함께면 {L.PLAY_MIN // L.BUDDY_BOOST}분 · 하루 {L.PLAY_DAY_MAX}번) · "
@@ -320,7 +320,7 @@ async def _sp_charm(interaction):
     v = discord.ui.View(timeout=300)
     v.add_item(sel)
     when = '지금 알' if p['stage'] == 1 else '다음 알'
-    await interaction.response.send_message(f"⚗️ **종류 포션** {L.PRICE['sp_charm']}P · {when}이 깨질 때 고른 종 확률이 약 {L.SPECIES_CHARM}%로 올라가요\n"
+    await interaction.response.send_message(f"⚗️ **종류 포션** {L.PRICE['sp_charm']}P · {when}이 깨질 때 고른 종 확률이 {L.CHARM_TXT}(랜덤)로 올라가요\n"
                                             f"-# ★ 히든은 고를 수 없어요 (히든 확률 3%는 그대로)", view=v, ephemeral=True)
 
 
