@@ -94,9 +94,9 @@ def sync(p, d, today, givers=()):
     for who in L.given_today(p, today):
         if who not in d['sout']:
             d['sout'].append(who)
-    liked = len(L.liked_today(p, today))
-    if liked > d['like']:
-        d['like'], d['like_p'] = liked, max(d['like_p'], liked * L.POINT['like'])
+    liked = len(L.liked_today(p, today))                  # 누른 농장 목록이 정답 — 더 크게 세진 것도 바로잡음
+    if p.get('like_date') == today and liked != d['like']:
+        d['like'], d['like_p'] = liked, liked * L.POINT['like']
     d['earn'] = max(d['earn'], (L.POINT['check'] if d['check'] else 0) + d['voice_p'] + d['like_p'])
 
 

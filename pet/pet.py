@@ -451,15 +451,15 @@ class Pet(commands.Cog):
         if not ok:
             await interaction.response.send_message(msg, ephemeral=True)
             return
+        if got:                                          # 📔 응답 기다리기 전에 (일지 갱신과 겹쳐 두 번 세지 않게)
+            d = DY.day(giver)
+            d['like'] += 1
+            d['like_p'] += got
         await interaction.response.send_message(msg + (f"\n🪙 **+{got}P** (보유 {giver['point']}P)" if got else ''),
                                                 ephemeral=True)
         self.touch(target['user_name'], card=False)
         self.touch(giver['user_name'], card=bool(got))
         self.like_dirty.add(target['user_name'])
-        if got:
-            d = DY.day(giver)
-            d['like'] += 1
-            d['like_p'] += got
 
     @flush.before_loop
     async def _wait1(self):
