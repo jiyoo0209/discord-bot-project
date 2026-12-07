@@ -782,12 +782,12 @@ class Pet(commands.Cog):
             if not ok:
                 await interaction.response.send_message(msg, ephemeral=True)
                 return
+            DY.day(p, today)['sin'].append(me)                     # 📔 간식 받기 · 주기 — 응답 기다리기 전에 (일지 갱신과 겹쳐 두 번 적히지 않게)
+            if me in self.pets:
+                DY.day(self.pets[me], today)['sout'].append(p['user_name'])
             left = L.SNACK_GIVE_MAX - len(L.given_today(giver, today))
             await interaction.response.send_message(f"🍪 {p['user_name']}님의 펫에게 간식을 줬어요! {msg}\n"
                                                     f"-# 오늘 줄 수 있는 간식 {left}개 남음", ephemeral=True)
-            DY.day(p, today)['sin'].append(me)                     # 📔 간식 받기 · 주기
-            if me in self.pets:
-                DY.day(self.pets[me], today)['sout'].append(p['user_name'])
             self.touch(p['user_name'])
             if me in self.pets:
                 self.touch(me, card=False)

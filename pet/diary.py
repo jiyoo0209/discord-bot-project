@@ -76,6 +76,12 @@ def sync(p, d, today, givers=()):
         d['voice_p'] = max(d['voice_p'], d['voice'] * L.POINT['voice'])
     if p.get('snack_date') == today:
         n = int(p.get('snack_cnt') or 0)
+        if len(d['sin']) > n:                                       # 같은 사람이 두 번 적힌 것 정리 (한 사람은 하루 1번만 줄 수 있음)
+            seen = []
+            for x in d['sin']:
+                if not x or x not in seen:
+                    seen.append(x)
+            d['sin'] = seen
         if n > len(d['sin']):
             d['sin'] = d['sin'] + [''] * (n - len(d['sin']))        # 누가 줬는지 모르는 간식 (일지 생기기 전)
     for who in givers:                                    # 준 사람 기록(given_list)으로 이름 되살리기 · 재시작 후에도
