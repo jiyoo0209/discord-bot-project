@@ -155,7 +155,7 @@ class XmasShopView(discord.ui.LayoutView):
             discord.ui.Separator(),
             discord.ui.Section(TD(f"🎁 **크리스마스 알** · **{L.PRICE['xmas_egg']}P**\n"
                                   f"-# 크리스마스 옷을 입은 시즌 한정 몽글이 · 등급은 **시즌 레어** 고정\n"
-                                  f"-# 중복 없이 {n}마리 · 1개만 보관 · 지금 알(안 깨졌으면) 또는 다음 알이 크리스마스 알로"),
+                                  f"-# 중복 없이 {n}마리 · 1개만 보관 · 지금 알(안 깨졌으면) 또는 다음 알이 크리스마스 알로 · 다 자랄 때 크리스마스 모습으로 변신"),
                                accessory=Btn('xshop:buy', '구매', '🎁', discord.ButtonStyle.success)),
             discord.ui.Section(TD('🎄 **내 시즌 도감**\n-# 모은 크리스마스 몽글이를 확인해요 · 다 모으면 더 살 수 없어요'),
                                accessory=Btn('xshop:book', '시즌 도감', '🎄', discord.ButtonStyle.primary)),

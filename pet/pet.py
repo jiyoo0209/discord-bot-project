@@ -669,9 +669,7 @@ class Pet(commands.Cog):
             await self.log(p, f'🏆 꽁꽁이 토벌 보상 **{L.GIFT_EGG[gift]}**이 쓰였어요!')
         xmas = p.pop('_xmas_hatch', False)
         for kind, v in events:
-            if kind == 'stage' and v == 2 and xmas:
-                await self.log(p, f'🎄🐣 크리스마스 알이 깨졌어요! **{sp}**였어요! (2단계 · 빼꼼 아기)')
-            elif kind == 'stage' and v == 2 and p['species'] == L.HIDDEN:
+            if kind == 'stage' and v == 2 and p['species'] == L.HIDDEN:
                 await self.log(p, f'✨🐣 알이 깨졌어요… 이건?! **✦ 히든 {sp}**예요!! (2단계 · 빼꼼 아기)')
             elif kind == 'stage' and v == 2:
                 await self.log(p, f'🐣 알이 깨졌어요! **{sp}**였어요! (2단계 · 빼꼼 아기)')
@@ -700,7 +698,10 @@ class Pet(commands.Cog):
                 self.prerender_book(p['user_name'])                  # 📖 도감 미리 그려 두기
                 from pet import rank
                 rank.request()                                  # 🏆 도감 랭킹 다시 그리기 예약
-                await self.log(p, f'{star} **{L.GRADE_KO[v]} {sp}**로 다 자랐어요! 도감에 등록됐어요\n'
+                if p['species'] in L.XMAS:                      # 🎄 2·3단계는 원래 종처럼 보이다가 여기서 공개
+                    star = '🎄✨'
+                    await self.log(p, f'🎄 어라…? 몽글이가 반짝이기 시작했어요! **크리스마스 몽글이**로 변신!')
+                await self.log(p, f'{star} **{L.GRADE_KO[v]} {L.pet_title(p, reveal=True)}**로 다 자랐어요! 도감에 등록됐어요\n'
                                   f"🎁 다 키운 축하 선물: **{gift}** (보유 {p['point']}P)\n"
                                   f'-# 지금 바로 [🥚 새 알 받기]로 새 알을 받을 수 있어요')
 

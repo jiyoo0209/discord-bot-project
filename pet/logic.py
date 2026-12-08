@@ -196,7 +196,11 @@ def roll_species(rnd=random, pick=''):
 def species_ko(p, reveal=None):
     if reveal is None:
         reveal = p['stage'] >= 2
-    return SPECIES_ALL.get(p['species'], '???') if reveal else '???'
+    if not reveal:
+        return '???'
+    if p['species'] in XMAS and p['stage'] < 4:          # 🎄 시즌 몽글이는 2·3단계까지 원래 종처럼 — 다 자랄 때 공개
+        return SPECIES.get(p['species'][2:], '???')
+    return SPECIES_ALL.get(p['species'], '???')
 
 
 def pet_title(p, reveal=None):
@@ -280,7 +284,8 @@ def buy_xmas_egg(p, today):
         return False, f"포인트가 부족해요. (필요 {cost}P · 보유 {p['point']}P)"
     p['point'] -= cost
     p['xmas_egg'] = 1
-    when = '**지금 알**이 깨질 때 크리스마스 몽글이가 태어나요' if p['stage'] == 1 and not p['species'] else '**다음 알**이 크리스마스 알로 와요'
+    when = ('**지금 알**이 다 자랄 때 크리스마스 몽글이로 변신해요' if p['stage'] == 1 and not p['species']
+            else '**다음 알**이 크리스마스 알로 와요 · 다 자랄 때 크리스마스 몽글이로 변신해요')
     return True, (f"🎁 **크리스마스 알**을 샀어요! {when}\n(-{cost}P · 남은 포인트 {p['point']}P)\n"
                   f"-# 아직 못 만난 크리스마스 몽글이 {len(XMAS) - len(got)} / {len(XMAS)}")
 
