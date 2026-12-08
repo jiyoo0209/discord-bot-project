@@ -152,6 +152,7 @@ class Pet(commands.Cog):
         self.sheet_ids = {}         # 디스코드 ID → 닉네임 (시트 user 탭 discord_id 에 적힌 것만)
         self.extra_givers = {}      # 펫이 없는 사람이 준 간식 기록 (메모리)
         self.dirty, self.card_dirty = set(), set()
+        self.card_urgent = set()          # 누가 버튼을 눌러서 바뀐 카드 — 자정 전체 갱신보다 먼저
         self.farm_dirty, self.like_dirty = set(), set()   # 농장: 그림 다시 그리기 / 좋아요 숫자만
         self.by_farm = {}           # 농장 메시지 ID → 닉네임
         self.ready = False
@@ -247,7 +248,7 @@ class Pet(commands.Cog):
             DY.observe(p)                 # 📔 오늘 모은 포인트
             self.diary_dirty.add(name)
         if card:
-            self.card_dirty.add(name)
+            self.card_urgent.add(name)
             self.card_kick.set()
 
     # ── 저장 · 카드 갱신 (3초마다 모아서) ──
@@ -259,7 +260,7 @@ class Pet(commands.Cog):
             self.card_dirty |= set(self.pets)
             self.diary_dirty |= set(self.pets)        # 📔 새 하루 일지
             self.card_kick.set()
-        if self.card_dirty:
+        if self.card_dirty or self.card_urgent:
             self.card_kick.set()
         for name in list(self.dirty):
             self.dirty.discard(name)
@@ -282,6 +283,7 @@ class Pet(commands.Cog):
             except asyncio.TimeoutError:
                 pass
             self.card_kick.clear()
+            await asyncio.sleep(1.5)               # 연달아 누른 버튼(밥 여러 번 등)은 모아서 카드 1번만 갱신 — 같은 채널 수정 횟수 제한 때문
             try:
                 await self.redraw_cards()
             except asyncio.CancelledError:
@@ -290,14 +292,18 @@ class Pet(commands.Cog):
                 print(f'[pet] 카드 갱신 오류: {type(e).__name__} {e}')
 
     async def redraw_cards(self):
-        if not self.card_dirty:
+        if not self.card_dirty and not self.card_urgent:
             return
         ch = self.bot.get_channel(FARM_CHANNEL_ID)
         if ch is None:
             return
         today = L.today_str()
-        while self.card_dirty:
-            name = self.card_dirty.pop()
+        while self.card_urgent or self.card_dirty:
+            if self.card_urgent:                       # 🙋 방금 버튼 누른 사람 카드가 항상 먼저 (자정에 전체 갱신 중이어도)
+                name = self.card_urgent.pop()
+                self.card_dirty.discard(name)
+            else:
+                name = self.card_dirty.pop()
             p = self.pets.get(name)
             if not p or not str(p['msg_id']).isdigit():
                 continue
