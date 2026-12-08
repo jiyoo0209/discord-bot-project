@@ -28,6 +28,7 @@ PITY_LEGEND = 10                      # N마리 동안 레전더리 이상 없�
 
 # ── ✦ 히든펫 ── 알을 받을 때 HIDDEN_RATE% 확률. 4단계는 6등급 대신 모습 3가지 (천장과 무관)
 HIDDEN = 'hiddenfox'
+GIFT_HIDDEN = 'hiddenfox'             # 🏆 꽁꽁이 토벌 1위 히든 확정 알 — 히든이 늘어나도(1/7 노을판다) 언제 깨든 항상 별빛여우
 HIDDEN_RATE = 3                       # %
 HIDDEN_GRADES = ['h1', 'h2', 'h3']    # 그림: hiddenfox_h1.png (리본) · _h2 (한복) · _h3 (사람 모습)
 HIDDEN_PROB = [60, 30, 10]
@@ -380,7 +381,7 @@ def add_exp(p, amount, today, rnd=random):
                 p['xmas_got'] = ','.join(got + [p['species']])
                 p['_xmas_hatch'] = True
         if p['stage'] == 2 and not p['species'] and p.get('gift_egg') == 'hidden':   # 🏆 토벌 1위 — 히든 확정
-            p['species'] = HIDDEN
+            p['species'] = GIFT_HIDDEN
             p['gift_egg'] = ''
             p['_gift_used'] = 'hidden'
         if p['stage'] == 2 and not p['species']:
