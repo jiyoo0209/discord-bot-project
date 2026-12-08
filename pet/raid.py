@@ -12,7 +12,7 @@
 *                              기여도 1위 ★ 히든 확정 알(언제 깨든 별빛여우) · 2위 프레스티지 이상 확정 알 · 3위 레전더리 이상 확정 알
 *                              막타가 들어가면 모두의 남은 눈덩이를 자동으로 던진 뒤 순위·보상 계산
 *                              동점은 같은 등수 (공동 1위 모두 히든) · 다음 등수는 인원만큼 건너뜀 — 1위 2명이면 다음은 3위, 3명 이상이면 2·3위 없음
-*   기록: 시트 raid 탭 (길드원 1줄 + _state 1줄) — 2분마다 한 번에 저장 · 그때 바뀐 게 있으면 그림 2장도 다시 그림
+*   기록: 시트 raid 탭 (길드원 1줄 + _state 1줄) — 2분마다 한 번에 저장 · 그림은 눈덩이를 던지면 15초 뒤 (모아서 1번) · 그 밖엔 2분마다
 '''
 import io
 import json
@@ -44,6 +44,7 @@ HOT_HOURS = (22, 0)        # 22:00~22:30 · 00:00~00:30
 REWARD_POINT, FAIL_POINT = 100, 50
 TOP_GIFT = ['hidden', 'prestige', 'legendary']
 SAVE_MIN = 2
+DRAW_SEC = 15         # 눈덩이를 던지면 15초 뒤 그림 갱신 (그 사이 던진 것은 한 번에 모아서) · 시트 저장은 그대로 2분
 LOG_MAX = 7
 FIELDS = ['user_name', 'snow', 'dmg', 'data']
 _cog = None
@@ -174,6 +175,7 @@ class XmasSeason(commands.Cog):
         self.img_dirty = True
         self.ready = False
         self.busy = asyncio.Lock()
+        self._draw_task = None
 
     async def cog_load(self):
         global _cog
@@ -374,9 +376,22 @@ class XmasSeason(commands.Cog):
         await interaction.response.send_message(
             f"{boom} 꽁꽁이에게 명중했어요\n## -{amount:,}\n모아둔 눈덩이 **{amount:,}개**를 모두 던졌어요\n"
             f"내 누적 데미지 **{u['dmg']:,}** · 지금 **{after}위**{' 🏆' if after == 1 else ''}{up}\n"
-            f"-# 꽁꽁이 체력은 {SAVE_MIN}분 안에 그림에 반영돼요", ephemeral=True)
+            f"-# 꽁꽁이 체력은 {DRAW_SEC}초 안에 그림에 반영돼요", ephemeral=True)
         if self.total() >= HP:
             await self.win()
+        self.kick_redraw()
+
+    def kick_redraw(self):
+        '''던진 뒤 DRAW_SEC 초 모았다가 그림 한 번만 갱신 — 여러 명이 연달아 던져도 그림은 1번'''
+        if self._draw_task and not self._draw_task.done():
+            return
+
+        async def later():
+            await asyncio.sleep(DRAW_SEC)
+            async with self.busy:
+                if self.img_dirty and self.state['posted'] and not self.state['ended']:
+                    await self.redraw()
+        self._draw_task = asyncio.create_task(later())
 
     def me_text(self, name):
         u = self.user(name)
