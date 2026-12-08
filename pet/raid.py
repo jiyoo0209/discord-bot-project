@@ -10,6 +10,7 @@
 *   [❄️ 눈덩이 던지기] 모은 눈덩이를 한 번에 → 데미지 · [🎒 내 눈덩이] 나만 보기
 *   체력 250,000 을 다 깎으면: 참여자(데미지 1 이상) 모두 카드 배경 성탄 밤하늘 + 농장 배경 구름 위 크리스마스 마을 + 100P
 *                              기여도 1위 ★ 히든 확정 알(언제 깨든 별빛여우) · 2위 프레스티지 이상 확정 알 · 3위 레전더리 이상 확정 알
+*                              막타가 들어가면 모두의 남은 눈덩이를 자동으로 던진 뒤 순위·보상 계산
 *                              동점은 같은 등수 (공동 1위 모두 히든) · 다음 등수는 인원만큼 건너뜀 — 1위 2명이면 다음은 3위, 3명 이상이면 2·3위 없음
 *   기록: 시트 raid 탭 (길드원 1줄 + _state 1줄) — 2분마다 한 번에 저장 · 그때 바뀐 게 있으면 그림 2장도 다시 그림
 '''
@@ -422,6 +423,13 @@ class XmasSeason(commands.Cog):
         if self.state['win']:
             return
         self.state['win'] = _now().strftime('%Y%m%d %H:%M')
+        who = [(n, u) for n, u in self.users.items() if u['snow'] > 0]   # 🎯 막타 순간 남은 눈덩이도 모두 던진 걸로 — 모은 만큼 순위 · 참여 인정
+        if who:
+            amount = sum(u['snow'] for _, u in who)
+            for n, u in who:
+                self.hit(u, u['snow'])
+            self._log('moon', f'{len(who)}명', '의 남은 눈덩이 자동 공격', amount)
+            print(f'[raid] 토벌 성공 순간 남은 눈덩이 자동 공격 {len(who)}명 -{amount}')
         self.state['top'] = [[n, rk] for rk, n, _ in self.places() if rk <= 3]   # 공동 1위면 모두 히든 · 다음 등수는 건너뜀
         self._log('party', '꽁꽁이', ' 토벌 성공!', 0)
         self.dirty = self.img_dirty = True
