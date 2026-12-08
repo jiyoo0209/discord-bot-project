@@ -30,7 +30,7 @@ W = 1200
 @lru_cache(maxsize=36)      # 도감용 작은 그림(118px) 위주 — 카드용 큰 그림은 아래에서 캐시 없이 읽음
 def _img(key, size):
     path = os.path.join(_DIR, f'{key}.png')
-    if not os.path.exists(path) and key.startswith('x_'):   # 🎄 시즌 몽글이: 2·3단계(또는 그림이 아직 없으면)는 원래 종 그림
+    if not os.path.exists(path) and key.startswith('x_'):   # 🎄 시즌 몽글이: 크리스마스 그림이 없는 단계(3단계)는 원래 종 그림
         path = os.path.join(_DIR, key[2:].replace('_' + L.XMAS_GRADE, '_rare') + '.png')
     if not os.path.exists(path):
         path = os.path.join(_DIR, 'egg_1.png')

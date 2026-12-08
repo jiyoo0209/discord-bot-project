@@ -304,7 +304,7 @@ def buy(p, item, today=None):
 
 def image_key(p):
     if p['stage'] == 1:
-        return 'egg_1'
+        return 'x_egg' if p.get('xmas_egg') else 'egg_1'    # 🎁 크리스마스 알 (2단계는 x_종_2 · 3단계는 원래 종 그림)
     if p['stage'] == 4 and p['grade']:
         return f"{p['species']}_{p['grade']}"
     return f"{p['species']}_{p['stage']}"
