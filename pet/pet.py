@@ -179,6 +179,18 @@ class Pet(commands.Cog):
                 getattr(self, t).cancel()
 
     async def _load(self):
+        for n in range(1, 7):                                  # 켜질 때 시트 연결이 끊기면 다시 시도 (15초 · 30초 · …)
+            if await self._load_once():
+                break
+            if n < 6:
+                print(f'[pet] {n * 15}초 뒤 다시 불러와요 ({n}/5)')
+                await asyncio.sleep(n * 15)
+        else:
+            return
+        self.flush.start()
+        self.voice_tick.start()
+
+    async def _load_once(self):
         try:
             self.pets, self.row_of = await asyncio.to_thread(load_pets)
             self.book = await asyncio.to_thread(load_book)
@@ -195,9 +207,8 @@ class Pet(commands.Cog):
             print(f'[pet] 펫 {len(self.pets)}마리 · 도감 {sum(len(v) for v in self.book.values())}건 불러옴')
         except Exception as e:
             print(f'[pet] 불러오기 실패: {type(e).__name__} {e}')
-            return
-        self.flush.start()
-        self.voice_tick.start()
+            return False
+        return True
         self._card_task = asyncio.create_task(self.card_worker())
         self._diary_task = asyncio.create_task(self.diary_worker())
 

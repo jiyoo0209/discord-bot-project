@@ -188,11 +188,16 @@ class XmasSeason(commands.Cog):
         self.at_midnight.cancel()
 
     async def _start(self):
-        try:
-            self.users, self.state = await asyncio.to_thread(_load)
-        except Exception as e:
-            print(f'[raid] 불러오기 실패: {type(e).__name__} {e}')
-            return
+        for n in range(1, 7):                                  # 켜질 때 시트 연결이 끊기면 다시 시도 (자정 배치가 빠지지 않게)
+            try:
+                self.users, self.state = await asyncio.to_thread(_load)
+                break
+            except Exception as e:
+                print(f'[raid] 불러오기 실패: {type(e).__name__} {e}')
+                if n == 6:
+                    return
+                print(f'[raid] {n * 15}초 뒤 다시 불러와요 ({n}/5)')
+                await asyncio.sleep(n * 15)
         self.ready = True
         print(f"[raid] 토벌 기록 {len(self.users)}명 · 남은 체력 {self.left():,}")
         self.tick.start()
