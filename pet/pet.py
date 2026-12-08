@@ -291,6 +291,33 @@ class Pet(commands.Cog):
             except Exception as e:
                 print(f'[pet] 카드 갱신 오류: {type(e).__name__} {e}')
 
+    async def reply_with_card(self, interaction, p, today, text):
+        '''⚡ 누른 카드를 버튼 응답으로 바로 고침 (채널 수정 대기줄을 안 거쳐서 몰려도 즉시) → 안내는 나만 보이게 따로.
+        그림이 2초 안에 안 나오면 예전처럼 안내만 먼저 보내고 카드는 대기줄로 (False)'''
+        name = p['user_name']
+        if interaction.message is None or str(interaction.message.id) != str(p['msg_id']):
+            await interaction.response.send_message(text, ephemeral=True)
+            return False
+        try:
+            png = await asyncio.wait_for(run_heavy(render_card, dict(p), today), 2.0)
+            await interaction.response.edit_message(
+                attachments=[discord.File(io.BytesIO(png), filename=img_name(png, 'pet'))], view=PetView(p, today))
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(text, ephemeral=True)
+                return False
+            print(f'[pet] 카드 바로 고치기 실패({name}): {type(e).__name__} {e}')
+            self.card_urgent.add(name)                  # 응답은 됐는데 카드가 안 바뀌었으면 대기줄로
+            self.card_kick.set()
+        else:
+            self.card_urgent.discard(name)
+            self.card_dirty.discard(name)
+        try:
+            await interaction.followup.send(text, ephemeral=True)
+        except Exception as e:
+            print(f'[pet] 안내 보내기 실패({name}): {type(e).__name__} {e}')
+        return True
+
     async def redraw_cards(self):
         if not self.card_dirty and not self.card_urgent:
             return
@@ -776,11 +803,11 @@ class Pet(commands.Cog):
             if not ok:
                 await interaction.response.send_message(msg, ephemeral=True)
                 return
-            await interaction.response.send_message(f'{EMOJI[action]} {DONE_TEXT[action]}! {msg}', ephemeral=True)
             DY.day(p, today)[action] += 1                       # 📔 씻기기는 숙제 · 밥/특식은 오늘의 소식
             if action in ('rice', 'special'):
                 DY.news(p, f"{EMOJI[action]} {DONE_TEXT[action]} (+{gain})")
-            self.touch(p['user_name'])
+            fast = await self.reply_with_card(interaction, p, today, f'{EMOJI[action]} {DONE_TEXT[action]}! {msg}')
+            self.touch(p['user_name'], card=not fast)
             back = msg.split('(다 자라고', 1)
             if len(back) > 1:
                 await self.log(p, f"🪙 다 자라고{back[1].rstrip(')')}")
@@ -804,9 +831,9 @@ class Pet(commands.Cog):
             if me in self.pets:
                 DY.day(self.pets[me], today)['sout'].append(p['user_name'])
             left = L.SNACK_GIVE_MAX - len(L.given_today(giver, today))
-            await interaction.response.send_message(f"🍪 {p['user_name']}님의 펫에게 간식을 줬어요! {msg}\n"
-                                                    f"-# 오늘 줄 수 있는 간식 {left}개 남음", ephemeral=True)
-            self.touch(p['user_name'])
+            fast = await self.reply_with_card(interaction, p, today, f"🍪 {p['user_name']}님의 펫에게 간식을 줬어요! {msg}\n"
+                                                                     f"-# 오늘 줄 수 있는 간식 {left}개 남음")
+            self.touch(p['user_name'], card=not fast)
             if me in self.pets:
                 self.touch(me, card=False)
             if was_sad:
