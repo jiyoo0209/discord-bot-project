@@ -149,14 +149,14 @@ class XmasShopView(discord.ui.LayoutView):
         TD = discord.ui.TextDisplay
         n = len(L.XMAS)
         self.add_item(discord.ui.Container(
-            TD('### 🎄 크리스마스 시즌 상점\n-# 12월 9일(수) ~ 1월 6일(수) · 시즌 동안만 열려요 · 누르면 나만 보이게 처리돼요'),
+            TD('### 🎄 크리스마스 시즌 상점\n-# 12월 9일(수) ~ 1월 6일(수) · 시즌 동안만 열려요'),
             discord.ui.Separator(),
             discord.ui.MediaGallery(discord.MediaGalleryItem('attachment://xmas_banner.jpg')),
             discord.ui.Separator(),
-            discord.ui.Section(TD(f"🎁 **크리스마스 알** · **{L.PRICE['xmas_egg']}P**\n"
+            discord.ui.Section(TD(f"{L.XMAS_EGG_EMOJI} **크리스마스 알** · **{L.PRICE['xmas_egg']}P**\n"
                                   f"-# 크리스마스 옷을 입은 시즌 한정 몽글이 · 등급은 **시즌 레어** 고정\n"
-                                  f"-# 중복 없이 {n}마리 · 1개만 보관 · 지금 알(안 깨졌으면) 또는 다음 알이 크리스마스 알로 · 다 자랄 때 크리스마스 모습으로 변신"),
-                               accessory=Btn('xshop:buy', '구매', '🎁', discord.ButtonStyle.success)),
+                                  f"-# 중복 없이 {n}마리 · 1개만 보관 · 다음 알 크리스마스 알 확정"),
+                               accessory=Btn('xshop:buy', '구매', L.XMAS_EGG_EMOJI, discord.ButtonStyle.success)),
             accent_colour=XMAS_COLOR))
 
 
@@ -410,7 +410,7 @@ class XmasSeason(commands.Cog):
         await interaction.response.send_message(msg, ephemeral=True)
         if ok:
             pc.touch(p['user_name'])
-            await pc.log(p, '🎁 크리스마스 알을 샀어요! 어떤 크리스마스 몽글이가 찾아올까요?')
+            await pc.log(p, f'{L.XMAS_EGG_EMOJI} 크리스마스 알을 샀어요! 어떤 크리스마스 몽글이가 찾아올까요?')
 
     # ── 토벌 성공 · 종료 ──
     async def win(self):

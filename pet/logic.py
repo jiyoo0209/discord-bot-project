@@ -40,6 +40,7 @@ NORMAL_SPECIES = [k for k in SPECIES if k != HIDDEN]
 XMAS = {'x_maltese': '크리스마스 말티즈', 'x_corgi': '크리스마스 웰시코기', 'x_pomeranian': '크리스마스 포메라니안',
         'x_dachshund': '크리스마스 닥스훈트', 'x_poodle': '크리스마스 갈색푸들', 'x_cheesecat': '크리스마스 치즈냥이',
         'x_britishlh': '크리스마스 브리티시롱헤어'}
+XMAS_EGG_EMOJI = '<:xmas_egg:1579829529851994182>'   # 🎄 서버 이모지 (크리스마스 알)
 XMAS_GRADE = 'xrare'
 GRADE_KO[XMAS_GRADE] = '시즌 레어'
 SEASON_START, SEASON_END = '20261209', '20270107'   # 크리스마스 시즌: 12/9 00:00 ~ 1/6 23:59 (END 는 포함 안 함)
@@ -275,7 +276,7 @@ def buy_xmas_egg(p, today):
     if not season_open(today):
         return False, '🎄 크리스마스 시즌 상점이 닫혔어요.'
     if p['xmas_egg']:
-        return False, '🎁 크리스마스 알을 이미 가지고 있어요. 알이 깨지면 또 살 수 있어요!'
+        return False, f'{XMAS_EGG_EMOJI} 크리스마스 알을 이미 가지고 있어요. 알이 깨지면 또 살 수 있어요!'
     got = xmas_got(p)
     if len(got) >= len(XMAS):
         return False, f'🎄 크리스마스 몽글이 {len(XMAS)}마리를 모두 모았어요! 더 살 수 없어요'
@@ -286,7 +287,7 @@ def buy_xmas_egg(p, today):
     p['xmas_egg'] = 1
     when = ('**지금 알**이 다 자랄 때 크리스마스 몽글이로 변신해요' if p['stage'] == 1 and not p['species']
             else '**다음 알**이 크리스마스 알로 와요 · 다 자랄 때 크리스마스 몽글이로 변신해요')
-    return True, (f"🎁 **크리스마스 알**을 샀어요! {when}\n(-{cost}P · 남은 포인트 {p['point']}P)\n"
+    return True, (f"{XMAS_EGG_EMOJI} **크리스마스 알**을 샀어요! {when}\n(-{cost}P · 남은 포인트 {p['point']}P)\n"
                   f"-# 아직 못 만난 크리스마스 몽글이 {len(XMAS) - len(got)} / {len(XMAS)}")
 
 
