@@ -1019,6 +1019,36 @@ class Pet(commands.Cog):
         await self.log(p, f'✏️ 이름을 지어줬어요! **{title}**')
 
     # ── /알지급 ──
+    @app_commands.command(name='몽글이최신데이터', description='(길마/서마) 몽글이 카드·버튼·일지를 지금 데이터로 다시 그림 (닉네임 비우면 전체)')
+    @app_commands.describe(닉네임='다시 그릴 길드원 (비우면 전체)')
+    @app_commands.guild_only()
+    async def refresh_pet(self, interaction: discord.Interaction, 닉네임: str = ''):
+        if not (has_role(interaction, '길마') or has_role(interaction, '서마')):
+            await interaction.response.send_message('길마/서마만 사용 가능합니다!', ephemeral=True)
+            return
+        if not self.ready:
+            await interaction.response.send_message('펫 정보를 불러오는 중이에요. 잠시 후 다시 해주세요.', ephemeral=True)
+            return
+        name = 닉네임.strip()
+        if name:
+            if name not in self.pets:
+                await interaction.response.send_message(f'**{name}** 님의 몽글이를 찾을 수 없어요.', ephemeral=True)
+                return
+            names = [name]
+        else:
+            names = list(self.pets)
+        self.card_urgent |= set(names)
+        self.diary_dirty |= set(names)
+        self.card_kick.set()
+        sec = max(3, len(names))
+        await interaction.response.send_message(
+            f"🔄 {'**' + name + '** 님' if name else f'전체 **{len(names)}명**'}의 카드·버튼·일지를 다시 그려요\n"
+            f"-# 약 {sec}초 안에 반영돼요", ephemeral=True)
+
+    @refresh_pet.autocomplete('닉네임')
+    async def _refresh_ac(self, interaction: discord.Interaction, current: str):
+        return [app_commands.Choice(name=n, value=n) for n in sorted(self.pets) if current in n][:25]
+
     @app_commands.command(name='알지급', description='(길마/서마) 알이 없는 길드원에게 마커농장 알 카드 지급')
     @app_commands.guild_only()
     async def give_eggs(self, interaction: discord.Interaction):
