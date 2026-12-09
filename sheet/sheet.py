@@ -61,6 +61,21 @@ RANK_SORT = ['길마', '서마', '명예', '우수', '일반', '입장대기']
 _spreadsheet = None
 _worksheets = {}
 
+def _add_retry(client):
+    '''구글이 오래 쉬던 연결을 먼저 끊어서 나는 'Remote end closed connection' 같은 순간 끊김 → 자동으로 다시 시도 (최대 3번)'''
+    try:
+        from requests.adapters import HTTPAdapter
+        from urllib3.util.retry import Retry
+        sess = getattr(getattr(client, 'http_client', None), 'session', None) or getattr(client, 'session', None)
+        if sess is None:
+            return
+        retry = Retry(total=3, connect=3, read=3, status=3, backoff_factor=0.6,
+                      status_forcelist=(500, 502, 503, 504), allowed_methods=None, raise_on_status=False)
+        sess.mount('https://', HTTPAdapter(max_retries=retry))
+    except Exception as e:
+        print(f'[sheet] 재시도 설정 실패: {type(e).__name__} {e}')
+
+
 # Google Sheets 인증 (최초 1회만 인증+오픈, 이후 캐시 반환)
 def get_sheet():
     global _spreadsheet
@@ -69,6 +84,7 @@ def get_sheet():
         creds_dict = json.loads(os.getenv('GOOGLE_CREDENTIALS'))
         creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
         client = gspread.authorize(creds)
+        _add_retry(client)
         _spreadsheet = client.open_by_key(os.getenv('SPREADSHEET_ID'))
     return _spreadsheet
 
