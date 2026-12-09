@@ -221,6 +221,13 @@ class Pet(commands.Cog):
             if r[0].strip() and str(r[3]).strip().isdigit():
                 ids[int(str(r[3]).strip())] = r[0].strip()
         self.sheet_ids = dict(ids)
+        seen = {}
+        for n, p in self.pets.items():                      # 같은 디스코드 ID가 펫 여러 줄에 있으면 알려줌
+            d = str(p['discord_id'])
+            if d.isdigit():
+                if d in seen:
+                    print(f'[pet] ⚠️ 디스코드 ID {d} 가 펫 두 줄에 있어요: {seen[d]} · {n} (시트 pet 탭 확인)')
+                seen.setdefault(d, n)
         for n, p in self.pets.items():
             if str(p['discord_id']).isdigit():
                 ids.setdefault(int(p['discord_id']), n)
@@ -512,6 +519,9 @@ class Pet(commands.Cog):
     def my_pet(self, user):
         '''디스코드 계정 ID 로 내 펫 찾기 (주인 확인용)'''
         uid = str(user.id)
+        name = self.sheet_ids.get(user.id)                  # 시트 user 탭의 닉네임이 1순위 (같은 ID가 펫 여러 줄에 적혀 있어도 엉뚱한 펫으로 안 가게)
+        if name in self.pets:
+            return self.pets[name]
         for p in self.pets.values():
             if str(p['discord_id']) == uid:
                 return p
