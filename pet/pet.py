@@ -190,6 +190,8 @@ class Pet(commands.Cog):
             return
         self.flush.start()
         self.voice_tick.start()
+        self._card_task = asyncio.create_task(self.card_worker())     # 카드 · 일지 갱신 (불러오기 성공 뒤에 시작)
+        self._diary_task = asyncio.create_task(self.diary_worker())
 
     async def _load_once(self):
         try:
@@ -210,8 +212,6 @@ class Pet(commands.Cog):
             print(f'[pet] 불러오기 실패: {type(e).__name__} {e}')
             return False
         return True
-        self._card_task = asyncio.create_task(self.card_worker())
-        self._diary_task = asyncio.create_task(self.diary_worker())
 
     async def _load_ids(self):
         users = (await asyncio.to_thread(get_dashboard_records))[0]
