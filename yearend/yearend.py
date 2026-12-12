@@ -8,9 +8,15 @@
 *     👤 길드원별 : 총 통화 시간 · 채팅 수 · 통화가 가장 활발한 시간대/요일
 *     🎮 게임  : 임시채널생성 채널의 음성방 카드 → 올해의 게임(방 이름별 생성 횟수 · 사용 시간)
 *   결과: 요약 메시지 + 전체 데이터 .txt / .json 첨부 (15분이 넘게 걸리면 DM 으로 보냄)
+*   빠르게 (2026.12.12):
+*     A. 봇 글만 올라오는 채널(몽글이·토벌·로그·투표·명예의전당 등)과 그 스레드는 채팅 집계에서 건너뜀
+*     B. 한 번 읽은 곳까지 yearend/cache_연도.json 에 저장 → 다음엔 그 뒤에 새로 생긴 메시지만 읽음
+*        (채널마다 저장하므로 중간에 끊겨도 이어서) · 처음부터 다시 읽으려면 /연말결산 처음부터:True
+*     C. 100개 읽을 때마다 잠깐 쉬어서 결산 중에도 다른 기능이 느려지지 않게
 * date   2026.11.18
 '''
 import io
+import os
 import re
 import json
 import asyncio
@@ -25,6 +31,26 @@ from roleSetting.roleSetting import has_role
 from util.dates import KST
 from serverlog.serverlog import LOG_CHANNEL_ID
 from voice.voice import WATCH_CHANNEL_ID as ROOM_CHANNEL_ID, _card_info, _walk
+from config.guild_config import get_setting
+
+# A. 봇 글만 올라오는 채널 — 채팅 집계에서 건너뜀 (스레드는 부모 채널 기준)
+SKIP_CHANNEL_IDS = {
+    1576887599459733604,   # 🐣 몽글이키우기 (카드 · 펫 일지 스레드)
+    1577537497989390456,   # 🛒 몽글이상점
+    1577518758866587648,   # 몽글이랭킹
+    1578016609161977988,   # ❄️ 꽁꽁이 토벌
+    LOG_CHANNEL_ID,        # 서버 로그 (통화 집계는 따로 읽음)
+    ROOM_CHANNEL_ID,       # 임시채널생성 (게임 집계는 따로 읽음)
+    1556903534900023296,   # /체크 완료 기록
+    1565600865480609914,   # 투표
+    1566606856003129534,   # 명예의 전당
+    1414432294248120351,   # 퇴장 카드
+    1415856432888414298,   # 알림
+    1565561284252930119,   # 길드원관리
+}
+PAUSE_EVERY = 100      # C. 이만큼 읽을 때마다
+PAUSE_SEC = 0.3        #    잠깐 쉼
+CACHE_DIR = os.path.dirname(__file__)
 
 TOP = 5                        # 순위 표시 인원
 OWL_START, OWL_END = 0, 6      # 올빼미 시간대 (KST 0시 ~ 6시)
@@ -49,13 +75,59 @@ def _is_image(a):
 # ──────────────────────────────────────────────────────────────
 # 💬 채팅
 # ──────────────────────────────────────────────────────────────
+def _cache_path(year):
+    return os.path.join(CACHE_DIR, f'cache_{year}.json')
+
+
+def load_cache(year):
+    try:
+        with open(_cache_path(year), encoding='utf-8') as f:
+            c = json.load(f)
+        if c.get('v') == 1:
+            return c
+    except Exception:
+        pass
+    return {'v': 1, 'chat': {'last': {}, 'total': 0, 'names': {}, 'unames': {}, 'msgs': {}, 'imgs': {}, 'reacts': {},
+                             'emoji_use': {}, 'hours': {}, 'wdays': {}, 'first': None, 'best': None},
+            'voice': {'last': None, 'events': []}, 'game': {'last': None, 'count': {}, 'minutes': {}, 'label': {}}}
+
+
+def save_cache(year, c):
+    try:
+        tmp = _cache_path(year) + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(c, f, ensure_ascii=False)
+        os.replace(tmp, _cache_path(year))
+    except Exception as e:
+        print(f'[yearend] 이어읽기 저장 실패: {e}')
+
+
+def _skip_ids(guild):
+    ids = set(SKIP_CHANNEL_IDS)
+    fc = get_setting(guild.id, '_farm_ch')        # 🏡 몽글이농장 (/농장설치 한 채널)
+    if fc and str(fc).isdigit():
+        ids.add(int(fc))
+    for ch in guild.text_channels:
+        if '몽글이농장' in ch.name:
+            ids.add(ch.id)
+    return ids
+
+
+async def _pause(n):
+    if n % PAUSE_EVERY == 0:
+        await asyncio.sleep(PAUSE_SEC)
+
+
 async def _readable_channels(guild):
     me = guild.me
+    skip = _skip_ids(guild)
     chans = [c for c in list(guild.text_channels) + list(guild.voice_channels) + list(guild.stage_channels)
              if c.permissions_for(me).read_message_history and c.permissions_for(me).view_channel]
     threads = list(guild.threads)
+    chans = [c for c in chans if c.id not in skip]
+    threads = [t for t in threads if t.parent_id not in skip]
     for c in guild.text_channels:   # 보관된 공개 스레드도 포함
-        if not c.permissions_for(me).read_message_history:
+        if c.id in skip or not c.permissions_for(me).read_message_history:
             continue
         try:
             async for t in c.archived_threads(limit=None):
@@ -65,24 +137,43 @@ async def _readable_channels(guild):
     return chans + [t for t in threads if t.permissions_for(me).read_message_history]
 
 
-async def chat_stats(guild, start, end, progress=None):
+async def chat_stats(guild, start, end, progress=None, cache=None, save=None):
     emoji_ids = {e.id: e for e in guild.emojis}
-    msgs, imgs, reacts = Counter(), Counter(), Counter()
-    emoji_use, hours, wdays = Counter(), Counter(), Counter()
-    names, unames = {}, {}
-    first = None          # (작성시각, 이름, 내용, 링크)
-    best = None           # (리액션 수, 이름, 내용, 링크)
-    total, skipped = 0, []
+    cc = cache['chat'] if cache else load_cache(0)['chat']
+    C = lambda k, cast=int: Counter({cast(x): v for x, v in cc[k].items()})
+    msgs, imgs, reacts = C('msgs'), C('imgs'), C('reacts')
+    emoji_use, hours, wdays = C('emoji_use'), C('hours'), C('wdays')
+    names = {int(k): v for k, v in cc['names'].items()}
+    unames = {int(k): v for k, v in cc['unames'].items()}
+    first = tuple(cc['first']) if cc['first'] else None   # (작성시각 iso, 이름, 내용, 링크)
+    best = tuple(cc['best']) if cc['best'] else None      # (리액션 수, 이름, 내용, 링크)
+    total, skipped, new = cc['total'], [], 0
     channels = await _readable_channels(guild)
+
+    def pack():
+        cc.update(total=total, names={str(k): v for k, v in names.items()}, unames={str(k): v for k, v in unames.items()},
+                  msgs={str(k): v for k, v in msgs.items()}, imgs={str(k): v for k, v in imgs.items()},
+                  reacts={str(k): v for k, v in reacts.items()}, emoji_use={str(k): v for k, v in emoji_use.items()},
+                  hours={str(k): v for k, v in hours.items()}, wdays={str(k): v for k, v in wdays.items()},
+                  first=list(first) if first else None, best=list(best) if best else None)
+
     for idx, ch in enumerate(channels, 1):
+        last = cc['last'].get(str(ch.id))
+        after = discord.Object(id=int(last)) if last else start
+        last_seen = int(last) if last else None
+        n = 0
         try:
-            async for m in ch.history(limit=None, after=start, before=end, oldest_first=True):
+            async for m in ch.history(limit=None, after=after, before=end, oldest_first=True):
+                n += 1
+                last_seen = m.id
+                await _pause(n)
                 if m.author.bot or m.type not in (discord.MessageType.default, discord.MessageType.reply):
                     continue
                 uid = m.author.id
                 names[uid] = m.author.display_name
                 unames[uid] = m.author.name
                 total += 1
+                new += 1
                 msgs[uid] += 1
                 t = _kst(m.created_at)
                 hours[t.hour] += 1
@@ -99,18 +190,28 @@ async def chat_stats(guild, start, end, progress=None):
                 reacts[uid] += rc
                 if rc and (best is None or rc > best[0]):
                     best = (rc, m.author.display_name, (m.content or '(첨부만 있는 메시지)')[:200], m.jump_url)
-                if first is None or m.created_at < first[0]:
-                    first = (m.created_at, m.author.display_name, m.content or '(첨부만 있는 메시지)', m.jump_url)
+                ca = m.created_at.isoformat()
+                if first is None or ca < first[0]:
+                    first = (ca, m.author.display_name, m.content or '(첨부만 있는 메시지)', m.jump_url)
         except discord.Forbidden:
             skipped.append(f'#{ch.name}')
         except Exception as e:
             skipped.append(f'#{ch.name} ({e})')
+        if last_seen:
+            cc['last'][str(ch.id)] = str(last_seen)
+        if n and save:                          # 채널 하나 끝날 때마다 저장 → 끊겨도 이어서
+            pack()
+            save()
+        await asyncio.sleep(PAUSE_SEC)
         if progress and idx % 5 == 0:
-            await progress(f'💬 채팅 읽는 중… 채널 {idx}/{len(channels)} · 메시지 {total:,}개')
+            await progress(f'💬 채팅 읽는 중… 채널 {idx}/{len(channels)} · 새 메시지 {new:,}개 (누적 {total:,}개)')
+    pack()
+    if first:
+        first = (datetime.fromisoformat(first[0]),) + tuple(first[1:])
     return {
         'total': total, 'names': names, 'unames': unames, 'msgs': msgs, 'imgs': imgs, 'reacts': reacts,
         'emoji_use': emoji_use, 'emoji_obj': emoji_ids, 'hours': hours, 'wdays': wdays,
-        'first': first, 'best': best, 'channels': len(channels), 'skipped': skipped,
+        'first': first, 'best': best, 'channels': len(channels), 'skipped': skipped, 'new': new,
     }
 
 
@@ -144,16 +245,20 @@ def _parse_dur(footer):
     return int(m.group(1) or 0) * 60 + int(m.group(2) or 0)
 
 
-async def voice_sessions(guild, start, end, progress=None):
+async def voice_sessions(guild, start, end, progress=None, cache=None, save=None):
     ch = guild.get_channel(LOG_CHANNEL_ID)
     if ch is None:
         return [], {}, '로그 채널을 찾을 수 없어요'
-    events = []   # (시각, 사용자명, 표시이름, 종류, [방...], 퇴장 시 머문분)
+    vc = cache['voice'] if cache else {'last': None, 'events': []}
+    events = [(datetime.fromisoformat(w), u, d, k, c, du) for w, u, d, k, c, du in vc['events']]   # 이미 읽은 것
+    after = discord.Object(id=int(vc['last'])) if vc['last'] else start
     n = 0
-    async for msg in ch.history(limit=None, after=start, before=end, oldest_first=True):
+    async for msg in ch.history(limit=None, after=after, before=end, oldest_first=True):
         n += 1
+        vc['last'] = str(msg.id)
+        await _pause(n)
         if progress and n % 2000 == 0:
-            await progress(f'🎙️ 통화 기록 읽는 중… 로그 {n:,}개')
+            await progress(f'🎙️ 통화 기록 읽는 중… 새 로그 {n:,}개')
         if msg.author.id != guild.me.id or not msg.embeds:
             continue
         e = msg.embeds[0]
@@ -164,7 +269,11 @@ async def voice_sessions(guild, start, end, progress=None):
         b = _BOLD.search(d)
         disp = _unesc(b.group(1)) if b else e.author.name
         when = e.timestamp or msg.created_at
-        events.append((when, e.author.name, disp, kind, _channels_in(d, guild), _parse_dur(e.footer.text if e.footer else '')))
+        ev = (when, e.author.name, disp, kind, _channels_in(d, guild), _parse_dur(e.footer.text if e.footer else ''))
+        events.append(ev)
+        vc['events'].append([when.isoformat()] + list(ev[1:]))
+    if n and save:
+        save()
     # 사람별로 구간 만들기
     names, sessions, open_ = {}, [], {}
     for when, user, disp, kind, chans, dur in events:
@@ -244,12 +353,18 @@ def voice_stats(sessions):
 _RANGE = re.compile(r'(\d{4}/\d{2}/\d{2} \d{2}:\d{2}) ~ (\d{4}/\d{2}/\d{2} \d{2}:\d{2})')
 
 
-async def game_stats(guild, start, end):
+async def game_stats(guild, start, end, cache=None, save=None):
     ch = guild.get_channel(ROOM_CHANNEL_ID)
     if ch is None:
         return Counter(), Counter(), '임시채널생성 채널을 찾을 수 없어요'
-    count, minutes, label = Counter(), Counter(), {}
-    async for msg in ch.history(limit=None, after=start, before=end):
+    gc = cache['game'] if cache else {'last': None, 'count': {}, 'minutes': {}, 'label': {}}
+    count, minutes, label = Counter(gc['count']), Counter(gc['minutes']), dict(gc['label'])
+    after = discord.Object(id=int(gc['last'])) if gc['last'] else start
+    n = 0
+    async for msg in ch.history(limit=None, after=after, before=end, oldest_first=True):
+        n += 1
+        gc['last'] = str(msg.id)
+        await _pause(n)
         if msg.author.id != guild.me.id:
             continue
         _cid, name, _c, _a = _card_info(msg)
@@ -266,6 +381,9 @@ async def game_stats(guild, start, end):
                 a, b = (datetime.strptime(x, '%Y/%m/%d %H:%M') for x in m.groups())
                 minutes[key] += max(0, (b - a).total_seconds() / 60)
                 break
+    gc.update(count=dict(count), minutes=dict(minutes), label=label)
+    if n and save:
+        save()
     return Counter({label[k]: v for k, v in count.items()}), Counter({label[k]: v for k, v in minutes.items()}), None
 
 
@@ -394,9 +512,10 @@ class YearEnd(commands.Cog):
         self._running = False
 
     @app_commands.command(name='연말결산', description='(길마) 올해 통화·채팅·게임 결산 데이터 정리 (본인만 보임)')
-    @app_commands.describe(연도='예: 2026 (비우면 올해)')
+    @app_commands.describe(연도='예: 2026 (비우면 올해)', 처음부터='True 면 저장해둔 이어읽기 기록을 버리고 처음부터 다시 읽음')
     @app_commands.guild_only()
-    async def yearend(self, interaction: discord.Interaction, 연도: app_commands.Range[int, 2015, 2100] = None):
+    async def yearend(self, interaction: discord.Interaction, 연도: app_commands.Range[int, 2015, 2100] = None,
+                      처음부터: bool = False):
         if not has_role(interaction, '길마'):
             await interaction.response.send_message('길마만 사용 가능합니다!', ephemeral=True)
             return
@@ -415,19 +534,28 @@ class YearEnd(commands.Cog):
                 await interaction.edit_original_response(content=f'📊 {text}')
             except Exception:
                 pass   # 15분이 지나면 수정 불가 — 조용히 넘어감
+        cache = load_cache(0) if 처음부터 else load_cache(year)
+        save = lambda: save_cache(year, cache)
+        resumed = bool(cache['chat']['last'])
         try:
-            chat = await chat_stats(guild, start, end, progress)
+            if resumed:
+                await progress('📊 지난번에 읽은 곳부터 이어서 읽어요…')
+            chat = await chat_stats(guild, start, end, progress, cache, save)
             await progress('🎙️ 통화 기록 정리 중…')
-            sessions, vnames, verr = await voice_sessions(guild, start, end, progress)
+            sessions, vnames, verr = await voice_sessions(guild, start, end, progress, cache, save)
             vstat = voice_stats(sessions)
-            games, _game_min, gerr = await game_stats(guild, start, end)
+            games, _game_min, gerr = await game_stats(guild, start, end, cache, save)
+            save()
             mem = members(guild, chat, vstat, vnames)
             first_log = min((s for _u, _r, s, _e in sessions), default=None)
-            notes = [f'채팅: {year}년 메시지 {chat["total"]:,}개 · 읽은 채널 {chat["channels"]}개 (봇 메시지 제외)',
+            notes = [f'채팅: {year}년 메시지 {chat["total"]:,}개 · 읽은 채널 {chat["channels"]}개 (봇 메시지 · 봇 전용 채널 제외)'
+                     + (f' · 이번에 새로 읽은 메시지 {chat["new"]:,}개 (나머지는 지난 결산 기록 이어서)' if resumed else ''),
                      '통화: 로그 채널 입장/퇴장 기록 기준' + (f' · {_kst(first_log):%Y-%m-%d}부터' if first_log else ' · 기록 없음')
                      + ' (봇 재시작 등으로 빠진 구간은 제외)',
                      '게임: 임시채널생성 채널의 음성방 카드 기준 (방 이름별)',
                      '최애 이모지: 이 서버 커스텀 이모지만 집계']
+            if resumed:
+                notes.append('이어읽기: 지난 결산 뒤에 달린 리액션 · 지운 메시지는 반영 안 됨 (정확히 다시 세려면 처음부터:True)')
             if chat['skipped']:
                 notes.append('읽지 못한 채널: ' + ', '.join(chat['skipped'][:15]))
             notes += [x for x in (verr, gerr) if x]
