@@ -810,5 +810,31 @@ class Panel(commands.Cog):
         self.bot.add_view(DashboardCard())
         self.bot.add_view(SetupLayout())
 
+    @app_commands.command(name='점령기록', description='(길마/서마) 점령 참여 기록 8점 · 몽글이 특식 · 꽁꽁이 눈덩이까지 한 번에')
+    @app_commands.describe(길드원들='테런 닉네임 (공백으로 구분)', 날짜='점령한 토요일 예: 1212 (비우면 이번 주 토요일)')
+    async def occupy_cmd(self, interaction: discord.Interaction, 길드원들: str, 날짜: str = ''):
+        if not _is_staff(interaction):
+            await interaction.response.send_message('길마/서마만 사용 가능합니다!', ephemeral=True)
+            return
+        names = 길드원들.split()
+        sat = parse_date_arg(날짜) if 날짜.strip() else this_saturday()
+        if not names or sat is None:
+            await interaction.response.send_message('길드원 닉네임과 날짜(예: 1212)를 확인해 주세요.', ephemeral=True)
+            return
+        if datetime.strptime(str(sat), '%Y%m%d').weekday() != 5:
+            await interaction.response.send_message(f'{str(sat)[4:6]}/{str(sat)[6:8]}은 토요일이 아니에요. 점령한 토요일 날짜를 넣어 주세요.',
+                                                    ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        ok, known, unknown = await asyncio.to_thread(add_points, names, 8, 'Y', sat)
+        if not ok:
+            await interaction.followup.send('시트 오류로 처리하지 못했습니다. 잠시 후 다시 시도하세요.', ephemeral=True)
+            return
+        request_update(2)
+        pet_grant('special', known)   # 점령 참여 → 특식 1개
+        raid_capture(known, sat)      # ❄️ 그 토요일 점령 눈덩이 (토요일마다 1번)
+        await interaction.followup.send(f'📅 {str(sat)[4:6]}/{str(sat)[6:8]}(토) · '
+                                        + _points_result('**점령** 8점', known, unknown), ephemeral=True)
+
 async def setup(bot):
     await bot.add_cog(Panel(bot))
