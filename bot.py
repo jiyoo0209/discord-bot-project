@@ -14,6 +14,9 @@ bot = commands.Bot(command_prefix='/', intents=intents)
 
 _synced = False  # on_ready 는 재연결마다 불리므로 동기화 1회만
 
+# 🔧 몽글이 서버 이전(2027.1.7~1.8) 동안 True — 몽글이 기능 전부 끄고 버튼엔 '이사 중' 안내만
+MONGLE_MOVING = True
+
 @bot.event
 async def on_ready():
     global _synced
@@ -44,11 +47,14 @@ async def main():
     async with bot:
         await bot.load_extension('dashboard.dashboard')
         await bot.load_extension('board.board')
-        await bot.load_extension('pet.pet')
-        await bot.load_extension('pet.event')
-        await bot.load_extension('pet.shop')
-        await bot.load_extension('pet.rank')
-        await bot.load_extension('pet.raid')
+        if MONGLE_MOVING:   # 🔧 몽글이 서버 이전 중 — 몽글이 전체 잠금
+            await bot.load_extension('maintenance.maintenance')
+        else:
+            await bot.load_extension('pet.pet')
+            await bot.load_extension('pet.event')
+            await bot.load_extension('pet.shop')
+            await bot.load_extension('pet.rank')
+            await bot.load_extension('pet.raid')
         await bot.load_extension('quest.quest')
         await bot.load_extension('batch.batch')
         await bot.load_extension('panel.panel')
