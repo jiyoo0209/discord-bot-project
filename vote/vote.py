@@ -223,7 +223,7 @@ async def _close_vote(interaction, msg_ref, sat, names):
                 return   # 카드는 그대로 (재시도 가능)
             request_update(2)
             pet_grant('special', known)   # 점령 참여 → 특식 1개
-            mongle_link.send(interaction, 'capture', known)
+            mongle_link.send(interaction, 'capture', known, sat)
             raid_capture(known, sat)
         await message.edit(view=_render(sat, state, closed_by=interaction.user, recorded=known),
                            allowed_mentions=discord.AllowedMentions.none())

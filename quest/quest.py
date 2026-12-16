@@ -101,7 +101,7 @@ class Quest(commands.Cog):
         request_update(1, 2)
         if 점수 > 0:
             pet_grant('rice', known)   # 그날 첫 체크(0점 제외) → 밥 1개
-            mongle_link.send(interaction, 'check', known)
+            mongle_link.send(interaction, 'check', known, pdate)
         raid_check(known, 점수, pdate)
         ds = str(pdate)
         head = f'**{점수}점** 체크' + (f' ({ds[4:6]}/{ds[6:8]} 소급)' if 날짜 else '')

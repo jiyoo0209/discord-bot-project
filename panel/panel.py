@@ -220,7 +220,7 @@ class CheckModal(discord.ui.Modal, title='길퀘 점수 체크'):
         request_update(1, 2)
         if pt > 0:
             pet_grant('rice', known)   # 그날 첫 체크(0점 제외) → 밥 1개
-            mongle_link.send(interaction, 'check', known)
+            mongle_link.send(interaction, 'check', known, pdate)
         raid_check(known, pt, pdate)
         await interaction.followup.send(_points_result(f'**{pt}점** 체크', known, unknown), ephemeral=True)
 
@@ -242,7 +242,7 @@ class OccupyModal(discord.ui.Modal, title='점령 참여 기록 (8점)'):
             return
         request_update(2)
         pet_grant('special', known)   # 점령 참여 → 특식 1개
-        mongle_link.send(interaction, 'capture', known)
+        mongle_link.send(interaction, 'capture', known, sat)
         raid_capture(known, sat)
         await interaction.followup.send(_points_result('**점령** 8점', known, unknown), ephemeral=True)
 
@@ -835,7 +835,7 @@ class Panel(commands.Cog):
             return
         request_update(2)
         pet_grant('special', known)   # 점령 참여 → 특식 1개
-        mongle_link.send(interaction, 'capture', known)
+        mongle_link.send(interaction, 'capture', known, sat)
         raid_capture(known, sat)      # ❄️ 그 토요일 점령 눈덩이 (토요일마다 1번)
         await interaction.followup.send(f'📅 {str(sat)[4:6]}/{str(sat)[6:8]}(토) · '
                                         + _points_result('**점령** 8점', known, unknown), ephemeral=True)

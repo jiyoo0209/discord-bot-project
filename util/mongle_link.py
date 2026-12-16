@@ -8,7 +8,8 @@
 *   체크는 그대로 끝나고, 몽글이 쪽은 뒤에서 보냄 (실패해도 길퀘 기록엔 영향 없음)
 *     → 3번까지 다시 시도 · 그래도 안 되면 체크한 사람에게 [🐣 몽글이 다시 보내기] 버튼
 *     → 같은 체크는 같은 request_id 라 다시 보내도 두 번 지급되지 않음
-*   날짜는 보내지 않음 (몽글이봇이 오늘로 처리 — 예전 몽글이처럼 '체크한 날' 기준)
+*   체크한 날짜를 같이 보냄 → 몽글이봇이 그 날짜 몫으로 지급 (소급 4일 체크 = 4일치 · 미래 날짜는 미리 지급)
+*     몽글이봇이 받는 범위: 지난 7일 ~ 앞으로 7일 — 밖이면 몽글이 포인트만 안 나감 (시트 기록은 그대로)
 '''
 import asyncio
 import os
@@ -94,7 +95,7 @@ class RetryView(discord.ui.View):
             content=f"🐣 몽글이 · {data.get('activity')} — {_summary(data)} (다시 보내기 완료)", view=None)
 
 
-async def _run(interaction, kind, names):
+async def _run(interaction, kind, names, day):
     try:
         ids = await asyncio.to_thread(_discord_ids, names)
     except Exception as e:
@@ -103,10 +104,20 @@ async def _run(interaction, kind, names):
     if not ids:
         return
     payload = {'activity': _activity(kind), 'users': ids, 'request_id': f'{kind}-{interaction.id}'}
+    if day:                                  # 20261216 → '2026-12-16'
+        ds = str(day)
+        payload['date'] = f'{ds[:4]}-{ds[4:6]}-{ds[6:8]}'
     try:
         data = await _post(payload)
     except Exception as e:
         print(f'[mongle_link] 몽글이 API 실패: {e}')
+        if str(e).startswith('400') and 'date' in str(e):     # 날짜가 몽글이 지급 범위 밖 → 다시 보내도 안 됨
+            try:
+                await interaction.followup.send('🐣 몽글이 포인트는 지난 7일 ~ 앞으로 7일 날짜만 나가요. 시트 기록은 정상이에요.',
+                                                ephemeral=True)
+            except Exception:
+                pass
+            return
         try:
             await interaction.followup.send(f'⚠️ 몽글이 포인트를 보내지 못했어요 ({e}). 시트 기록은 정상이에요.',
                                             view=RetryView(payload), ephemeral=True)
@@ -119,8 +130,9 @@ async def _run(interaction, kind, names):
         pass
 
 
-def send(interaction, kind, names):
-    '''kind: 'check'(길퀘 체크) · 'capture'(점령 참여) · names: 시트에 기록된 닉네임들 — 뒤에서 보내고 바로 돌아옴'''
+def send(interaction, kind, names, day=None):
+    '''kind: 'check'(길퀘 체크) · 'capture'(점령 참여) · names: 시트에 기록된 닉네임들 · day: 체크 날짜 YYYYMMDD
+       — 뒤에서 보내고 바로 돌아옴'''
     if not names or not enabled():
         return
-    asyncio.create_task(_run(interaction, kind, list(names)))
+    asyncio.create_task(_run(interaction, kind, list(names), day))
