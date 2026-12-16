@@ -220,7 +220,7 @@ class CheckModal(discord.ui.Modal, title='길퀘 점수 체크'):
         request_update(1, 2)
         if pt > 0:
             pet_grant('rice', known)   # 그날 첫 체크(0점 제외) → 밥 1개
-            mongle_link.send(interaction, 'check', known, pdate)
+            mongle_link.send(interaction, 'check', known, pdate, pt)
         raid_check(known, pt, pdate)
         await interaction.followup.send(_points_result(f'**{pt}점** 체크', known, unknown), ephemeral=True)
 

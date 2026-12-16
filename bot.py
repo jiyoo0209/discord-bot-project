@@ -44,11 +44,14 @@ async def main():
     async with bot:
         await bot.load_extension('dashboard.dashboard')
         await bot.load_extension('board.board')
-        await bot.load_extension('pet.pet')
-        await bot.load_extension('pet.event')
-        await bot.load_extension('pet.shop')
-        await bot.load_extension('pet.rank')
-        await bot.load_extension('pet.raid')
+        if os.getenv('MONGLE_MOVED', '').strip() != '1':   # 🐣 몽글이를 몽글이봇으로 옮겼으면 .env 에 MONGLE_MOVED=1 → 몽글이 기능만 꺼짐
+            await bot.load_extension('pet.pet')
+            await bot.load_extension('pet.event')
+            await bot.load_extension('pet.shop')
+            await bot.load_extension('pet.rank')
+            await bot.load_extension('pet.raid')
+        else:
+            print('🐣 MONGLE_MOVED=1 — 몽글이 · 꽁꽁이 토벌은 몽글이봇에서 (길드 봇 몽글이 기능 꺼짐)')
         await bot.load_extension('quest.quest')
         await bot.load_extension('batch.batch')
         await bot.load_extension('panel.panel')

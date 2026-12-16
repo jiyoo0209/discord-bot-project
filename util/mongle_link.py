@@ -95,7 +95,7 @@ class RetryView(discord.ui.View):
             content=f"🐣 몽글이 · {data.get('activity')} — {_summary(data)} (다시 보내기 완료)", view=None)
 
 
-async def _run(interaction, kind, names, day):
+async def _run(interaction, kind, names, day, score):
     try:
         ids = await asyncio.to_thread(_discord_ids, names)
     except Exception as e:
@@ -107,6 +107,8 @@ async def _run(interaction, kind, names, day):
     if day:                                  # 20261216 → '2026-12-16'
         ds = str(day)
         payload['date'] = f'{ds[:4]}-{ds[4:6]}-{ds[6:8]}'
+    if score is not None:                    # 길퀘 점수 — 몽글이봇 🎄 꽁꽁이 토벌 눈덩이(점수×100)에 씀
+        payload['score'] = int(score)
     try:
         data = await _post(payload)
     except Exception as e:
@@ -130,9 +132,9 @@ async def _run(interaction, kind, names, day):
         pass
 
 
-def send(interaction, kind, names, day=None):
+def send(interaction, kind, names, day=None, score=None):
     '''kind: 'check'(길퀘 체크) · 'capture'(점령 참여) · names: 시트에 기록된 닉네임들 · day: 체크 날짜 YYYYMMDD
        — 뒤에서 보내고 바로 돌아옴'''
     if not names or not enabled():
         return
-    asyncio.create_task(_run(interaction, kind, list(names), day))
+    asyncio.create_task(_run(interaction, kind, list(names), day, score))
