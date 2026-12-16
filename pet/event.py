@@ -2,7 +2,7 @@
 * 몽글이 깜짝 이벤트 — 지정 채널에 하루 5번(점심 12:00~15:00 1번 · 저녁 17:00~20:30 2번 · 밤 21:00~24:00 2번, 시각은 랜덤) 이벤트 카드가 등장
 *   종류 (랜덤): ⚡ 선착순 (버튼 먼저 누른 순) · 🥤 야바위 (컵 3개 중 정답, 틀려도 무한 재도전)
 *               ✊ 가위바위보 (몽글이를 이기면 당첨, 비기거나 져도 무한 재도전)
-*   당첨 인원 3~10명 랜덤 · 다 차면 즉시 종료 · 최대 30분
+*   당첨 인원 3~10명 랜덤 · 다 차면 즉시 종료 · 최대 30분 · 끝나면 이벤트 메시지는 지움 (채널이 지저분해지지 않게)
 *   보상: 🪙 몽글 포인트 (logic.POINT['event']) — 펫 일지에 기록
 *   참여: 시트 user 탭에 디스코드 ID 가 등록되어 있고 몽글이를 키우는 길드원만 · 한 이벤트에 1번만 당첨
 * + /깜짝이벤트 [종류] : (길마/서마) 지금 바로 하나 올리기 (테스트용)
@@ -150,6 +150,25 @@ class MongleEvent(commands.Cog):
     @tick.before_loop
     async def _ready(self):
         await self.bot.wait_until_ready()
+        await self._clean_orphans()
+
+    async def _clean_orphans(self):
+        '''재시작 전에 올라가 있던 이벤트 카드 지우기 (재시작하면 진행 상태를 잃어서 더 못 씀)'''
+        ch = self.bot.get_channel(EVENT_CHANNEL_ID)
+        if ch is None:
+            return
+        try:
+            async for m in ch.history(limit=50):
+                if m.author.id == self.bot.user.id and any(a.filename.startswith('event_') for a in m.attachments):
+                    await m.delete()
+        except Exception as e:
+            print(f'[event] 남은 카드 정리 실패: {e}')
+
+    async def _delete(self, mid):
+        try:
+            await self.bot.get_channel(EVENT_CHANNEL_ID).get_partial_message(mid).delete()
+        except Exception as e:
+            print(f'[event] 메시지 삭제 실패: {e}')
 
     async def _already_posted(self, ch, key):
         '''재시작 직후 같은 이벤트를 두 번 올리지 않게 — 최근 메시지의 첨부 이름으로 확인'''
@@ -175,16 +194,8 @@ class MongleEvent(commands.Cog):
         if not ev or ev.closed:
             return
         ev.closed, ev.reason = True, reason
-        view = EventCard(ev.kind, ev)
-        try:
-            if interaction is not None:
-                await interaction.edit_original_response(view=view)
-            else:
-                ch = self.bot.get_channel(EVENT_CHANNEL_ID)
-                await ch.get_partial_message(mid).edit(view=view)
-        except Exception as e:
-            print(f'[event] 종료 표시 실패: {e}')
         self.active.pop(mid, None)
+        await self._delete(mid)
 
     # ── 버튼 ──
     async def on_press(self, interaction: discord.Interaction, cid):
@@ -236,6 +247,7 @@ class MongleEvent(commands.Cog):
             pass
         if full:
             self.active.pop(interaction.message.id, None)
+            await self._delete(interaction.message.id)
 
     # ── 수동 ──
     @app_commands.command(name='깜짝이벤트', description='(길마/서마) 몽글이 깜짝 이벤트를 지금 바로 올리기')
