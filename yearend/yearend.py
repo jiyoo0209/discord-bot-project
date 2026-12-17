@@ -506,6 +506,12 @@ def build_json(year, chat, voice, vnames, games, members_):
     }
 
 
+# 길마가 아니어도 /연말결산 만 쓸 수 있는 사람 (다른 길마 기능 권한은 없음)
+YEAREND_USER_IDS = {
+    575277616932585502,
+}
+
+
 class YearEnd(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -516,7 +522,7 @@ class YearEnd(commands.Cog):
     @app_commands.guild_only()
     async def yearend(self, interaction: discord.Interaction, 연도: app_commands.Range[int, 2015, 2100] = None,
                       처음부터: bool = False):
-        if not has_role(interaction, '길마'):
+        if not (has_role(interaction, '길마') or interaction.user.id in YEAREND_USER_IDS):
             await interaction.response.send_message('길마만 사용 가능합니다!', ephemeral=True)
             return
         if self._running:
